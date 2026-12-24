@@ -173,6 +173,8 @@ func (f *TopicFrontmatter) SetField(ctx context.Context, key, value string) erro
 		return f.setFlagField(ctx, value)
 	case "running":
 		return f.setRunningField(ctx, value)
+	case "tags":
+		setStringSliceField(f.SetTags, value)
 	case "status":
 		f.Set("status", value)
 		// A terminal topic cannot be running: the tick reopens any row carrying

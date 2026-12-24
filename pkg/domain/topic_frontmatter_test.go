@@ -217,6 +217,49 @@ var _ = Describe("TopicFrontmatter", func() {
 			Expect(fm.GetField("tags")).To(Equal("urgent,q1"))
 			Expect(fm.Tags()).To(Equal([]string{"urgent", "q1"}))
 		})
+
+		It("stores tags as a list, not a scalar string", func() {
+			Expect(fm.SetField(ctx, "tags", "urgent,q1")).To(Succeed())
+			Expect(fm.Get("tags")).To(Equal([]any{"urgent", "q1"}))
+		})
+
+		It("deletes the tags key on an empty value", func() {
+			fm = domain.NewTopicFrontmatter(map[string]any{"tags": []any{"urgent"}})
+			Expect(fm.SetField(ctx, "tags", "")).To(Succeed())
+			Expect(fm.Get("tags")).To(BeNil())
+			Expect(fm.Keys()).NotTo(ContainElement("tags"))
+		})
+	})
+
+	Describe("SetField flag", func() {
+		It("stores true for 'true' and 'yes'", func() {
+			Expect(fm.SetField(ctx, "flag", "yes")).To(Succeed())
+			Expect(fm.Get("flag")).To(Equal(true))
+		})
+
+		It("stores false for 'false' and 'no'", func() {
+			Expect(fm.SetField(ctx, "flag", "no")).To(Succeed())
+			Expect(fm.Get("flag")).To(Equal(false))
+		})
+
+		It("clears the flag and its provenance on an empty value", func() {
+			fm = domain.NewTopicFrontmatter(map[string]any{
+				"flag":        true,
+				"flag_set_by": "operator",
+				"flag_set_at": "2026-12-24",
+			})
+			Expect(fm.SetField(ctx, "flag", "")).To(Succeed())
+			Expect(fm.Get("flag")).To(BeNil())
+			Expect(fm.Keys()).NotTo(ContainElement("flag"))
+			Expect(fm.Keys()).NotTo(ContainElement("flag_set_by"))
+			Expect(fm.Keys()).NotTo(ContainElement("flag_set_at"))
+		})
+
+		It("rejects an invalid flag value", func() {
+			err := fm.SetField(ctx, "flag", "maybe")
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("invalid flag value"))
+		})
 	})
 
 	Describe("DeferDate", func() {
