@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.3.0
 
 - feat: add the optional per-vault `archive` config block (`archive: {enabled, after_days}`): `Vault.Archive` is nil when the block is absent, so archiving is off unless a vault sets it; the loader refuses an enabled block whose `after_days` is below 1, naming `after_days`.
 - docs: move the vault-system writing guides from `bborbe/vault-cli` `docs/` into `docs/` — task, goal, objective, theme and vision writing, daily notes, park watches, session liveness, A2A default cluster, worker and manager launchers, baseline file — and link them from the README.
