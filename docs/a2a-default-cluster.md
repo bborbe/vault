@@ -56,7 +56,7 @@ path.
 ## Where it lives
 
 - The on-disk key is `a2a_default_cluster` in the vault-cli config file
-  (`~/.config/vault-cli/config.yaml` by default).
+  (`<home>/.config/vault-cli/config.yaml` by default).
 - The JSON spelling is the same string, and it is what a consumer reads from
   `config list --output json`. Both spellings are part of the contract: the
   JSON one is the delivery surface, the YAML one is the on-disk surface.

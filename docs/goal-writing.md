@@ -424,7 +424,7 @@ In the goal file body, the `# Tasks` section MUST render each task as a `[[Wikil
 2. [[Add Config and Other Providers to the Proxy]] — closes SC2, SC3: providers configured from YAML
 ```
 
-**Every entry names the Success Criterion it closes** — `— closes SC<n>` (several: `— closes SC2, SC3`), optionally followed by `: <clause>` saying how. Each named `SC<n>` must exist in this goal's `# Success Criteria`. An entry that closes no criterion is scope creep: add the criterion it serves, or move the task to `# Non-goals` / another goal. A foundation task names the criterion it enables: `— closes SC1: foundation, enables the proxy`. Goals with `created` before `CLOSES_SC_REQUIRED_AS_OF` are grandfathered — the constant and its date live in `agents/goal-auditor.md`. The rule grades the rendered `# Tasks` lines only: a goal whose list is absent has nothing to grade, and the remedy for a flagged line is to fix that line (membership itself stays in the tasks' `goals:` frontmatter, see below).
+**Every entry names the Success Criterion it closes** — `— closes SC<n>` (several: `— closes SC2, SC3`), optionally followed by `: <clause>` saying how. Each named `SC<n>` must exist in this goal's `# Success Criteria`. An entry that closes no criterion is scope creep: add the criterion it serves, or move the task to `# Non-goals` / another goal. A foundation task names the criterion it enables: `— closes SC1: foundation, enables the proxy`. Goals with `created` before `CLOSES_SC_REQUIRED_AS_OF` are grandfathered — the constant and its date live in `bborbe/vault-cli`'s `agents/goal-auditor.md`. The rule grades the rendered `# Tasks` lines only: a goal whose list is absent has nothing to grade, and the remedy for a flagged line is to fix that line (membership itself stays in the tasks' `goals:` frontmatter, see below).
 
 NOT bold text + description:
 
@@ -529,7 +529,7 @@ Why: Obsidian renders `[[Wikilinks]]` as clickable; clicking auto-creates the ta
 > closes everything else.
 >
 > **Why not a launchd job** (tried and reverted the same day): a launchd-spawned process
-> cannot read a *newly created* file under `~/Documents`. The vault's existing
+> cannot read a *newly created* file under `<home>/Documents`. The vault's existing
 > `com.bborbe.goal-closure-sweep` job works only because its script carries a
 > `com.apple.macl` TCC grant; a job pointed at a fresh script exited `2` with
 > `Operation not permitted`, and no TCC prompt can appear for a background job. A Claude
@@ -555,7 +555,7 @@ The 1-8 range is upper-bounded. **There is no minimum** — small goals can have
 
 ## Evidence Shape per Success Criterion
 
-Borrowed from `$HOME/code/dark-factory/docs/rules/spec-writing.md` § "Evidence Shape per Acceptance Criterion." Every Success Criterion must declare **what the operator will observe to confirm pass.**
+Borrowed from `bborbe/dark-factory` `docs/rules/spec-writing.md` § "Evidence Shape per Acceptance Criterion." Every Success Criterion must declare **what the operator will observe to confirm pass.**
 
 ### Acceptable evidence shapes
 
@@ -601,7 +601,7 @@ The canonical rule list, with the rule names an auditor finding cites (`intent-c
 
 ## Adversarial Laziness Test
 
-Borrowed from `dark-factory/docs/rules/spec-writing.md` § "Adversarial Laziness Test." Before approving the goal, read your Success Criteria assuming the laziest possible implementation that still ticks every box.
+Borrowed from `bborbe/dark-factory` `docs/rules/spec-writing.md` § "Adversarial Laziness Test." Before approving the goal, read your Success Criteria assuming the laziest possible implementation that still ticks every box.
 
 > If the operator wrote `[x]` on every SC tomorrow **without doing the actual work**, would the goal feel done?
 
@@ -661,7 +661,7 @@ Completed goals are immutable — for new outcomes, create a new goal with `pare
 
 This doc covers structure and conventions. For concrete examples drawn from a real vault (good vs weak goals, vault-quality assessment, common mistakes), see the per-vault writing guide:
 
-- Personal vault: `$HOME/vaults/private-personal/50 Knowledge Base/Goal Writing Guide.md`
+- A vault's own writing guide (for example `50 Knowledge Base/Goal Writing Guide.md` in that vault)
 
 That guide is example-rich and references real goals; this doc is the generic contract.
 

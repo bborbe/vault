@@ -59,7 +59,7 @@ Produce a theme page that organizes long-running goals under one strategic banne
 
 ```yaml
 ---
-status: in_progress
+status: active
 page_type: theme
 visions:                                         # optional
   - "[[Parent Vision]]"
@@ -68,7 +68,7 @@ tags:
 ---
 ```
 
-`status` valid values: `in_progress`, `next`, `backlog`, `hold`, `completed`, `aborted`. Themes rarely transition to `completed` — they're perpetual by design.
+`status` valid values: `active`, `completed`, `archived`. Themes rarely transition to `completed` — they're perpetual by design.
 
 ### Required sections
 
@@ -135,7 +135,7 @@ The auditor (`theme-auditor` agent) checks structure, title-as-direction (not mi
 
 This doc covers structure and conventions. For concrete examples drawn from a real vault, see the per-vault writing guide:
 
-- Personal vault: `$HOME/vaults/private-personal/50 Knowledge Base/Theme Writing Guide.md`
+- A vault's own writing guide (for example `50 Knowledge Base/Theme Writing Guide.md` in that vault)
 
 That guide is example-rich and references real themes; this doc is the generic contract.
 

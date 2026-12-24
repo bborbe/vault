@@ -146,7 +146,7 @@ launcher: cc-private-claude                      # optional — launcher script 
 
 An empty `assignee` means two different things depending on how it became empty. A task that has never been assigned is the **unclaimed inbox** above — anyone with vault access can pick it up. A task whose assignee was cleared was *parked*: the baton went back to the operator, and `vault-cli task set "<name>" assignee ""` (or `vault-cli task clear "<name>" assignee`) publishes one `agent-escalation` notification into the shared notification core when the config file names brokers, so the agent side learns the task was handed back. The unclaimed-inbox reading applies at creation; the park reading applies at clear.
 
-**approval fixes the owner**: `vault-cli task approve` resolves an owner once, when the task leaves the inbox, and writes it in the same single write that records the approval. It fills an empty `assignee` from `current_user` in `~/.vault-cli/config.yaml` (or from `--assignee <name>` when the operator names someone else); an already-set `assignee` is kept as it is, with no warning and no error; `--assignee` overrides both cases. When no owner can be resolved — no flag, no existing assignee, no configured `current_user` — approve refuses outright and writes nothing at all, so an approval never enters planning ownerless. The rule governs the approval act only: a row that already carries an approval record is advanced to planning without resolving or writing an owner, so such a row can reach planning unassigned — the approval that would have fixed an owner already happened.
+**approval fixes the owner**: `vault-cli task approve` resolves an owner once, when the task leaves the inbox, and writes it in the same single write that records the approval. It fills an empty `assignee` from `current_user` in the vault-cli config file (`<home>/.config/vault-cli/config.yaml`, falling back to `<home>/.vault-cli/config.yaml`) (or from `--assignee <name>` when the operator names someone else); an already-set `assignee` is kept as it is, with no warning and no error; `--assignee` overrides both cases. When no owner can be resolved — no flag, no existing assignee, no configured `current_user` — approve refuses outright and writes nothing at all, so an approval never enters planning ownerless. The rule governs the approval act only: a row that already carries an approval record is advanced to planning without resolving or writing an owner, so such a row can reach planning unassigned — the approval that would have fixed an owner already happened.
 
 Clearing after approval is unchanged: `vault-cli task set "<name>" assignee ""` (or `vault-cli task clear "<name>" assignee`) still parks the task and still publishes the `agent-escalation` notification, because an empty `assignee` is the escalation channel. Approval fixes an owner; it does not make the owner permanent.
 
@@ -154,7 +154,7 @@ Clearing after approval is unchanged: `vault-cli task set "<name>" assignee ""` 
 
 | Existing `assignee` | Action |
 |---|---|
-| blank (`""`) | Set to `current_user` from `~/.vault-cli/config.yaml` |
+| blank (`""`) | Set to `current_user` from the vault-cli config file (`<home>/.config/vault-cli/config.yaml`) |
 | equals `current_user` | No-op — file is not dirtied |
 | any other non-blank value | **Preserved.** A warning surfaces in `MutationResult.Warnings` (CLI prints `⚠️ assignee not updated: task owned by <other> (current user: <self>)`). The status mutation (`→ in_progress`) still proceeds. |
 
@@ -237,7 +237,7 @@ vault-cli task add "<name>" blocked_by "[[Blocker Task]]"
 
 ### Human review task
 
-Operator work that is too large for an attention card is its own task with `role: human`, listed in the waiting agent task's `blocked_by` — never a step or a `(BLOCKING)` box inside the agent task, which the agent cannot tick and the operator never sees as work. Whether a piece of operator work is a card or a task is decided by the size test in claude-supervisor `docs/attention-and-delegation.md` § 4 (installed at `~/.claude/plugins/marketplaces/claude-supervisor/docs/attention-and-delegation.md`). Read the test there; this guide cites it and does not restate it.
+Operator work that is too large for an attention card is its own task with `role: human`, listed in the waiting agent task's `blocked_by` — never a step or a `(BLOCKING)` box inside the agent task, which the agent cannot tick and the operator never sees as work. Whether a piece of operator work is a card or a task is decided by the size test in claude-supervisor `docs/attention-and-delegation.md` § 4 (installed at `<home>/.claude/plugins/marketplaces/claude-supervisor/docs/attention-and-delegation.md`). Read the test there; this guide cites it and does not restate it.
 
 The operator finds these tasks by filtering the board on `role: human`, so the task must be finishable from its own page, without opening the agent task that waits on it. Three parts are required in the body:
 
@@ -483,13 +483,13 @@ A criterion's evidence takes one of these shapes. Any one is sufficient; combina
 - **A tolerance the executor picks** — *"the same in both runs (within noise)"*, *"no significant change"*, any comparison with no pinned threshold. The executor chooses its own pass bar, so the criterion grades itself. *Fix:* pin the threshold — *"differ by less than 5 % of the closed-item delta"*.
 - **The probe's own invocation silently filters out its target** — the command is well-formed and the population is real, but the tool's own defaults drop the very rows that matter, so a clean *empty* result reads as a true absence. Observed 2026-10-17/18, both recorded into task files as findings before anyone caught them: `git log -S '<string>'` returned 5 commits at probe time and **neither** target, because both targets are merge commits and the pickaxe skips merges by default; and a `grep -rl --binary-files=without-match '<string>'` sweep returned nothing while the string sat **twice** in a Claude Agent SDK binary under `server/node_modules` — the flag had been chosen deliberately to suppress noise, and made the probe quieter and blind in the same stroke. *Fix:* prove the probe detects a **known positive** before recording a negative — re-run it against an input known to match, and if that comes back empty the probe is blind and its empty result establishes nothing — then lift the filter deliberately and name the flag: `-m` for `git log -S` (include merge commits), `-a` for `grep` (treat a binary as text). Prefer the narrow flag over widening the whole search. `/vault-cli:plan-task` § 5 sub-check 3 enforces this shape on the e2e-verify gate.
 
-`agents/task-auditor.md` § 14 asks this question per criterion; § 15 covers the claim's shape. Both cite this section — do not define a competing list elsewhere.
+`bborbe/vault-cli`'s `agents/task-auditor.md` § 14 asks this question per criterion; § 15 covers the claim's shape. Both cite this section — do not define a competing list elsewhere.
 
 **What does not count as evidence:** "unit test covers this" (that is the test plan, not the observation) · "it works" · "functionality verified" · "tests pass" without naming the behaviour asserted.
 
 ## Criterion Shape — intent, class, stopping rule
 
-Every Success Criterion — and every `# Completion Gate` item on a topic page — carries an **intent clause**, an **acceptance class**, and, when its class is an optimization target, a **stopping rule**. This is the canonical vocabulary: `agents/task-auditor.md` § 6a and `agents/goal-auditor.md` § 7a report a missing part as **MAJOR**; `/vault-cli:plan-task` § 5 and `/vault-cli:plan-goal` § 5 enforce it as a hard non-negotiable; `/vault-cli:execute-topic` § 5 carries it as the fifth structural check. Cite this section — do not define a competing list elsewhere.
+Every Success Criterion — and every `# Completion Gate` item on a topic page — carries an **intent clause**, an **acceptance class**, and, when its class is an optimization target, a **stopping rule**. This is the canonical vocabulary: `bborbe/vault-cli`'s `agents/task-auditor.md` § 6a and `agents/goal-auditor.md` § 7a report a missing part as **MAJOR**; `/vault-cli:plan-task` § 5 and `/vault-cli:plan-goal` § 5 enforce it as a hard non-negotiable; `/vault-cli:execute-topic` § 5 carries it as the fifth structural check. Cite this section — do not define a competing list elsewhere.
 
 | Rule | What the criterion must carry | Rule name |
 |---|---|---|
@@ -518,7 +518,7 @@ Before committing to a task, verify these signals:
 
 - **Recurring task carries only standing criteria.** On a task with `recurring:` frontmatter or a cadence-marked title — period token trailing (`- 2026W35-sat`, `- 2026-09-08`) *or* embedded (`ORB DE40 W35 … to W36`) — apply the test to each criterion: *would this be true again next firing?* Standing criteria describe what the cadence does every time ("closing positions reviewed"). One-off criteria resolve once and stay resolved — a one-time decision ("decide whether to extend to W37"), a migration, drafting a document, anything naming a specific week, incident or version. Move those to a separate one-off task; the work is real, just misfiled. **Check the successor instance too:** each instance is scaffolded from its predecessor, so a one-off criterion added in week N is usually already sitting in week N+1 — fix both, or the clone re-seeds it.
 
-- **CR-materialized instance — label each finding template-level or instance-level.** A recurring instance whose body ends in a `# Source` section naming `bborbe/nuke/task/recurring-schedules/prod/<slug>.yaml` was materialized from that schedule template, so a defect inherited from the template re-emits on every future firing. Label each finding accordingly: only **template-level** findings are coverable by a recorded template verdict (see `commands/plan-task.md` § Template-verdict check); an instance-level finding always asks. Fix template-level findings in the template — never in the instance, and never in the successor file, which is discarded at the next materialization. Key on the slug (the basename), not the printed repo path: instances materialized before 2026-08-21 carry a dead `bborbe/quant` footer.
+- **CR-materialized instance — label each finding template-level or instance-level.** A recurring instance whose body ends in a `# Source` section naming `bborbe/nuke/task/recurring-schedules/prod/<slug>.yaml` was materialized from that schedule template, so a defect inherited from the template re-emits on every future firing. Label each finding accordingly: only **template-level** findings are coverable by a recorded template verdict (see `bborbe/vault-cli`'s `commands/plan-task.md` § Template-verdict check); an instance-level finding always asks. Fix template-level findings in the template — never in the instance, and never in the successor file, which is discarded at the next materialization. Key on the slug (the basename), not the printed repo path: instances materialized before 2026-08-21 carry a dead `bborbe/quant` footer.
 
 If 3+ smells fail → split or promote to a goal. The recurring-kind check is the exception: one one-off criterion on a recurring task is a defect on its own, not a size signal, so act on it without waiting for a third smell.
 
@@ -621,7 +621,7 @@ Recurring tasks reset on `complete` rather than archive — `recurring:` frontma
 
 This doc covers structure and conventions. For concrete examples (good vs weak tasks, vault-quality assessment, common mistakes), see the per-vault writing guide:
 
-- Personal vault: `$HOME/vaults/private-personal/50 Knowledge Base/Task Writing Guide.md`
+- A vault's own writing guide (for example `50 Knowledge Base/Task Writing Guide.md` in that vault)
 
 That guide is example-rich and references real tasks; this doc is the generic contract.
 

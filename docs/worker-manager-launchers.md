@@ -9,10 +9,10 @@ keys `worker_launcher` and `manager_launcher`, beside the existing
 vaults:
   personal:
     name: personal
-    path: ~/vaults/private-personal
-    claude_script: ~/bin/cc-private
-    worker_launcher: ~/bin/cc-private-deepseek
-    manager_launcher: ~/bin/cc-private-claude
+    path: /path/to/vaults/personal
+    claude_script: /path/to/bin/cc-personal
+    worker_launcher: /path/to/bin/cc-personal-worker
+    manager_launcher: /path/to/bin/cc-personal-manager
 ```
 
 There is no setter verb. Both keys are hand-edited, exactly like
@@ -74,14 +74,14 @@ the caller keeps its own fallback.
 
 The emitted value must satisfy the launcher shape this repo already enforces for
 task and goal launchers: `^[A-Za-z0-9._/-]+$` with no `..` segment
-(`pkg/ops/launcher.go`). A `claude_script` path containing a space therefore
+(`bborbe/vault-cli`'s `pkg/ops/launcher.go`). A `claude_script` path containing a space therefore
 derives a value the consumer refuses. This is stated here rather than left for
 the consumer to discover at spawn time.
 
 ## Where it lives
 
 - The on-disk keys are `worker_launcher` and `manager_launcher` in the
-  vault-cli config file (`~/.config/vault-cli/config.yaml` by default).
+  vault-cli config file (`<home>/.config/vault-cli/config.yaml` by default).
 - The JSON spellings are the same strings, and they are what a consumer reads
   from `config list --output json`. Both spellings are part of the contract: the
   JSON one is the delivery surface, the YAML one is the on-disk surface.

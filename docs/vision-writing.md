@@ -106,7 +106,7 @@ The auditor (`vision-auditor` agent if available, otherwise hand-audit) checks i
 
 This doc covers structure and conventions. For concrete examples drawn from a real vault, see the per-vault writing guide:
 
-- Personal vault: `$HOME/vaults/private-personal/50 Knowledge Base/Vision Writing Guide.md`
+- A vault's own writing guide (for example `50 Knowledge Base/Vision Writing Guide.md` in that vault)
 
 That guide is example-rich and references real visions; this doc is the generic contract.
 

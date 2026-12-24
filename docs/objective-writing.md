@@ -59,7 +59,7 @@ Produce an objective page that names a horizon-end outcome, surfaces the goals t
 
 ```yaml
 ---
-status: in_progress
+status: active
 page_type: objective
 priority: 1                                      # 1 (highest) – 3
 duration: 2026-01-01 to 2026-03-31               # ISO format, required
@@ -69,7 +69,7 @@ themes:
 ---
 ```
 
-`status` valid values: `in_progress`, `next`, `backlog`, `hold`, `completed`, `aborted`. The objective transitions to `completed` (or `aborted` with reason) on its end date — not before.
+`status` valid values: `active`, `completed`, `on_hold`. The objective transitions to `completed` (or `on_hold` with reason) on its end date — not before.
 
 ### Required sections
 
@@ -128,7 +128,7 @@ The auditor (`objective-auditor` agent) checks structure, horizon-in-title, obse
 
 This doc covers structure and conventions. For concrete examples drawn from a real vault, see the per-vault writing guide:
 
-- Personal vault: `$HOME/vaults/private-personal/50 Knowledge Base/Objective Writing Guide.md`
+- A vault's own writing guide (for example `50 Knowledge Base/Objective Writing Guide.md` in that vault)
 
 That guide is example-rich and references real objectives; this doc is the generic contract.
 

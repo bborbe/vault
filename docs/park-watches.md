@@ -6,7 +6,7 @@ The rule this page exists for: **a park with no watch never wakes.** A session t
 
 ## Where the store lives
 
-`$PARK_EVENT_STATE_DIR`, defaulting to `~/.claude/state/park-events/`. One JSON file per event key, plus `*.lock` files that are normal during a concurrent `register`.
+`$PARK_EVENT_STATE_DIR`, defaulting to `<home>/.claude/state/park-events/`. One JSON file per event key, plus `*.lock` files that are normal during a concurrent `register`.
 
 The store path is **never** derived from `CLAUDE_CONFIG_DIR`.
 
