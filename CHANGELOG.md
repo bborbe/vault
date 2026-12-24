@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## v0.3.1
 
+- feat: add `pkg/storage`, `pkg/ops` and `pkg/index`, moved from `github.com/bborbe/vault-cli`, with their counterfeiter mocks regenerated in `mocks/` and the new `EscalationPublisher` mock; `Escalation` and the `EscalationPublisher` interface move here while `NewEscalationPublisher` and its Kafka, cqrs and notification imports stay in `vault-cli`.
 - docs: move the vault-system writing guides from `bborbe/vault-cli` `docs/` into `docs/` — task, goal, objective, theme and vision writing, daily notes, park watches, session liveness, A2A default cluster, worker and manager launchers, baseline file — and link them from the README.
 
 ## v0.3.0
