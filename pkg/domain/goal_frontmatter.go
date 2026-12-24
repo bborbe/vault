@@ -138,7 +138,9 @@ func (f GoalFrontmatter) Completed() *libtime.Date {
 	if !ok || raw == "" {
 		return nil
 	}
-	t, err := parseFrontmatterTime(context.Background(), raw)
+	// Completed is a context-less value accessor: the parse is pure in-memory
+	// and cannot block, so context.TODO() marks the absent caller context.
+	t, err := parseFrontmatterTime(context.TODO(), raw)
 	if err != nil {
 		return nil
 	}
@@ -161,14 +163,14 @@ func (f GoalFrontmatter) DeferDate() *libtime.DateOrDateTime {
 // already holds a non-empty aborted_reason AND a non-empty gate_successor;
 // completed never consults the close-out fields (spec 039). The rejection is
 // raised before any write, so the frontmatter is left unchanged.
-func (f *GoalFrontmatter) SetStatus(s GoalStatus) error {
-	if err := s.Validate(context.Background()); err != nil {
+func (f *GoalFrontmatter) SetStatus(ctx context.Context, s GoalStatus) error {
+	if err := s.Validate(ctx); err != nil {
 		return err
 	}
 	if s == GoalStatusAborted {
 		if missing := missingCloseOutFields(f.FrontmatterMap); len(missing) > 0 {
 			return errors.Wrapf(
-				context.Background(),
+				ctx,
 				validation.Error,
 				"cannot set status %q: missing close-out field(s) %s; a close-out must record why the work is being closed out (aborted_reason), consider what it owns (trigger / gate / threshold / recurring check), and name where that risk moves (gate_successor, or %q when nothing is inherited)",
 				s,
@@ -355,7 +357,7 @@ func (f GoalFrontmatter) GetField(key string) string {
 func (f *GoalFrontmatter) SetField(ctx context.Context, key, value string) error {
 	switch key {
 	case "status":
-		return f.SetStatus(GoalStatus(value))
+		return f.SetStatus(ctx, GoalStatus(value))
 	case "page_type":
 		f.SetPageType(value)
 	case "theme":

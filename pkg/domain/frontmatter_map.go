@@ -104,14 +104,13 @@ func (f FrontmatterMap) GetTime(key string) *time.Time {
 		if t == "" {
 			return nil
 		}
-		// context.Background() here is pre-existing and deliberately left alone by this
-		// change. Threading a ctx into GetTime means adding a parameter to an accessor
-		// with 19 non-test call sites across all six entity types — a repo-wide API
-		// refactor, not part of a decision-frontmatter bug fix. parseFrontmatterTime
-		// does no I/O and cannot block, so the missing ctx carries no cancellation
-		// risk today. Tracked for a follow-up that changes the accessor family as a
-		// unit.
-		parsed, err := parseFrontmatterTime(context.Background(), t)
+		// GetTime is a context-less value accessor: parseFrontmatterTime does no
+		// I/O and cannot block, so context.TODO() marks the absent caller context.
+		// Threading a ctx into GetTime means adding a parameter to an accessor
+		// with 19 non-test call sites across all six entity types — a repo-wide
+		// API refactor. Tracked for a follow-up that changes the accessor family
+		// as a unit.
+		parsed, err := parseFrontmatterTime(context.TODO(), t)
 		if err != nil {
 			return nil
 		}

@@ -228,7 +228,10 @@ func coerceMetricsTime(v any) libtime.DateOrDateTime {
 		if t == "" {
 			return libtime.DateOrDateTime{}
 		}
-		parsed, err := parseFrontmatterTime(context.Background(), t)
+		// coerceMetricsTime is a context-less value helper: the parse is pure
+		// in-memory and cannot block, so context.TODO() marks the absent caller
+		// context.
+		parsed, err := parseFrontmatterTime(context.TODO(), t)
 		if err != nil {
 			return libtime.DateOrDateTime{}
 		}

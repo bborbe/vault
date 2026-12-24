@@ -203,14 +203,14 @@ func (f TaskFrontmatter) TaskIdentifier() string { return f.GetString("task_iden
 // already holds a non-empty aborted_reason AND a non-empty gate_successor;
 // completed never consults the close-out fields (spec 039). The rejection is
 // raised before any write, so the frontmatter is left unchanged.
-func (f *TaskFrontmatter) SetStatus(s TaskStatus) error {
-	if err := s.Validate(context.Background()); err != nil {
+func (f *TaskFrontmatter) SetStatus(ctx context.Context, s TaskStatus) error {
+	if err := s.Validate(ctx); err != nil {
 		return err
 	}
 	if s == TaskStatusAborted {
 		if missing := missingCloseOutFields(f.FrontmatterMap); len(missing) > 0 {
 			return errors.Wrapf(
-				context.Background(),
+				ctx,
 				validation.Error,
 				"cannot set status %q: missing close-out field(s) %s; a close-out must record why the work is being closed out (aborted_reason), consider what it owns (trigger / gate / threshold / recurring check), and name where that risk moves (gate_successor, or %q when nothing is inherited)",
 				s,
@@ -276,12 +276,12 @@ func (f *TaskFrontmatter) SetLastCompletedDate(d *libtime.DateOrDateTime) {
 
 // SetLastCompleted stores the last_completed value. Kept for backward compatibility.
 // Delegates to SetLastCompletedDate for dual-write behavior.
-func (f *TaskFrontmatter) SetLastCompleted(v string) {
+func (f *TaskFrontmatter) SetLastCompleted(ctx context.Context, v string) {
 	if v == "" {
 		f.SetLastCompletedDate(nil)
 		return
 	}
-	t, err := parseFrontmatterTime(context.Background(), v)
+	t, err := parseFrontmatterTime(ctx, v)
 	if err != nil {
 		f.Set("last_completed", v)
 		f.Set("last_completed_date", v)
@@ -576,7 +576,7 @@ func (f *TaskFrontmatter) SetField(ctx context.Context, key, value string) error
 		if !ok {
 			return errors.Wrapf(ctx, validation.Error, "unknown task status '%s'", value)
 		}
-		return f.SetStatus(canonical)
+		return f.SetStatus(ctx, canonical)
 	case "page_type":
 		f.SetPageType(value)
 	case "goals":
@@ -600,7 +600,7 @@ func (f *TaskFrontmatter) SetField(ctx context.Context, key, value string) error
 	case "recurring":
 		f.SetRecurring(value)
 	case "last_completed":
-		f.SetLastCompleted(value)
+		f.SetLastCompleted(ctx, value)
 	case "last_completed_date":
 		return setDateField(ctx, f.SetLastCompletedDate, value)
 	case "completed_date":

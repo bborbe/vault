@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - feat: add the shared vault packages `pkg/domain`, `pkg/config` and `pkg/attention`, moved from `github.com/bborbe/vault-cli`, with the two config counterfeiter mocks regenerated in `mocks/`.
 - fix: `TopicFrontmatter.SetField` handles `tags` like the other frontmatter types — stores a list and clears the key on an empty value.
 - fix: `ThemeFrontmatter.SetStatus` takes a `context.Context` and validates with it instead of `context.Background()`.
+- fix: thread `context.Context` through `SetStatus` (goal, objective, task, vision) and `TaskFrontmatter.SetLastCompleted`; the context-less accessors (`GetTime`, `Completed`, `coerceMetricsTime`) use `context.TODO()` instead of `context.Background()`.
 - feat: generate the `A2ADefaultClusterWriter` counterfeiter mock in `mocks/a2a-default-cluster-writer.go`.
 
 ## v0.1.0

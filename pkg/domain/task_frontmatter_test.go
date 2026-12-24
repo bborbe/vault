@@ -68,12 +68,12 @@ var _ = Describe("TaskFrontmatter", func() {
 
 	Describe("SetStatus", func() {
 		It("stores valid status", func() {
-			Expect(fm.SetStatus(domain.TaskStatusInProgress)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.TaskStatusInProgress)).To(Succeed())
 			Expect(fm.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 
 		It("returns error for invalid status", func() {
-			Expect(fm.SetStatus(domain.TaskStatus("garbage"))).NotTo(BeNil())
+			Expect(fm.SetStatus(ctx, domain.TaskStatus("garbage"))).NotTo(BeNil())
 		})
 	})
 
@@ -81,7 +81,7 @@ var _ = Describe("TaskFrontmatter", func() {
 		It(
 			"rejects aborted without aborted_reason and gate_successor and leaves the frontmatter unchanged",
 			func() {
-				err := fm.SetStatus(domain.TaskStatusAborted)
+				err := fm.SetStatus(ctx, domain.TaskStatusAborted)
 				Expect(err).NotTo(BeNil())
 				Expect(errors.Is(err, validation.Error)).To(BeTrue())
 				Expect(
@@ -92,7 +92,7 @@ var _ = Describe("TaskFrontmatter", func() {
 		)
 
 		It("accepts completed without close-out fields", func() {
-			Expect(fm.SetStatus(domain.TaskStatusCompleted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.TaskStatusCompleted)).To(Succeed())
 			Expect(fm.Status()).To(Equal(domain.TaskStatusCompleted))
 			Expect(fm.GetString("aborted_reason")).To(Equal(""))
 			Expect(fm.GetString("gate_successor")).To(Equal(""))
@@ -102,7 +102,7 @@ var _ = Describe("TaskFrontmatter", func() {
 			fm = domain.NewTaskFrontmatter(
 				map[string]any{"aborted_reason": "no longer needed", "gate_successor": "none"},
 			)
-			Expect(fm.SetStatus(domain.TaskStatusAborted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.TaskStatusAborted)).To(Succeed())
 			Expect(fm.Status()).To(Equal(domain.TaskStatusAborted))
 		})
 
@@ -110,13 +110,13 @@ var _ = Describe("TaskFrontmatter", func() {
 			fm = domain.NewTaskFrontmatter(
 				map[string]any{"aborted_reason": "all criteria met", "gate_successor": "none"},
 			)
-			Expect(fm.SetStatus(domain.TaskStatusCompleted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.TaskStatusCompleted)).To(Succeed())
 			Expect(fm.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 
 		It("rejects aborted when only aborted_reason is present", func() {
 			fm = domain.NewTaskFrontmatter(map[string]any{"aborted_reason": "no longer needed"})
-			err := fm.SetStatus(domain.TaskStatusAborted)
+			err := fm.SetStatus(ctx, domain.TaskStatusAborted)
 			Expect(err).NotTo(BeNil())
 			Expect(errors.Is(err, validation.Error)).To(BeTrue())
 			Expect(err.Error()).To(ContainSubstring("missing close-out field(s) gate_successor"))
@@ -127,7 +127,7 @@ var _ = Describe("TaskFrontmatter", func() {
 
 		It("rejects aborted when only gate_successor is present", func() {
 			fm = domain.NewTaskFrontmatter(map[string]any{"gate_successor": "none"})
-			err := fm.SetStatus(domain.TaskStatusAborted)
+			err := fm.SetStatus(ctx, domain.TaskStatusAborted)
 			Expect(err).NotTo(BeNil())
 			Expect(errors.Is(err, validation.Error)).To(BeTrue())
 			Expect(err.Error()).To(ContainSubstring("missing close-out field(s) aborted_reason"))
@@ -137,7 +137,7 @@ var _ = Describe("TaskFrontmatter", func() {
 			fm = domain.NewTaskFrontmatter(
 				map[string]any{"aborted_reason": "   ", "gate_successor": "none"},
 			)
-			err := fm.SetStatus(domain.TaskStatusAborted)
+			err := fm.SetStatus(ctx, domain.TaskStatusAborted)
 			Expect(err).NotTo(BeNil())
 			Expect(errors.Is(err, validation.Error)).To(BeTrue())
 			Expect(err.Error()).To(ContainSubstring("aborted_reason"))
@@ -151,7 +151,7 @@ var _ = Describe("TaskFrontmatter", func() {
 				domain.TaskStatusHold,
 			} {
 				fm = domain.NewTaskFrontmatter(nil)
-				Expect(fm.SetStatus(status)).To(Succeed())
+				Expect(fm.SetStatus(ctx, status)).To(Succeed())
 				Expect(fm.Status()).To(Equal(status))
 			}
 		})
@@ -308,7 +308,7 @@ var _ = Describe("TaskFrontmatter", func() {
 	Describe("SetStatus clears running", func() {
 		It("clears running on completed", func() {
 			Expect(fm.SetRunning(ctx, true)).To(Succeed())
-			Expect(fm.SetStatus(domain.TaskStatusCompleted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.TaskStatusCompleted)).To(Succeed())
 			Expect(fm.Running()).To(BeFalse())
 			Expect(fm.Get("running")).To(BeNil())
 		})
@@ -319,13 +319,13 @@ var _ = Describe("TaskFrontmatter", func() {
 				"gate_successor": "none",
 			})
 			Expect(fm.SetRunning(ctx, true)).To(Succeed())
-			Expect(fm.SetStatus(domain.TaskStatusAborted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.TaskStatusAborted)).To(Succeed())
 			Expect(fm.Running()).To(BeFalse())
 		})
 
 		It("leaves running untouched on a non-terminal status", func() {
 			Expect(fm.SetRunning(ctx, true)).To(Succeed())
-			Expect(fm.SetStatus(domain.TaskStatusInProgress)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.TaskStatusInProgress)).To(Succeed())
 			Expect(fm.Running()).To(BeTrue())
 		})
 	})
@@ -605,20 +605,20 @@ var _ = Describe("TaskFrontmatter", func() {
 
 	Describe("SetLastCompleted (compat)", func() {
 		It("dual-writes both keys via compat setter", func() {
-			fm.SetLastCompleted("2026-01-15")
+			fm.SetLastCompleted(ctx, "2026-01-15")
 			Expect(fm.GetField("last_completed")).To(Equal("2026-01-15"))
 			Expect(fm.GetField("last_completed_date")).To(Equal("2026-01-15"))
 		})
 
 		It("clears both keys on empty string", func() {
-			fm.SetLastCompleted("2026-01-15")
-			fm.SetLastCompleted("")
+			fm.SetLastCompleted(ctx, "2026-01-15")
+			fm.SetLastCompleted(ctx, "")
 			Expect(fm.LastCompletedDate()).To(BeNil())
 			Expect(fm.LastCompleted()).To(Equal(""))
 		})
 
 		It("stores raw string for unparseable value (fallback path)", func() {
-			fm.SetLastCompleted("not-a-date!!!")
+			fm.SetLastCompleted(ctx, "not-a-date!!!")
 			// GetField routes through LastCompleted() which parses as date; use GetString for raw access
 			Expect(fm.GetString("last_completed")).To(Equal("not-a-date!!!"))
 			Expect(fm.GetString("last_completed_date")).To(Equal("not-a-date!!!"))
@@ -1074,12 +1074,13 @@ var _ = Describe("TypedDateRoundTrip", func() {
 
 var _ = Describe("TaskFrontmatterGoldenYAML", func() {
 	It("serializes all date fields as YYYY-MM-DD", func() {
+		ctx := context.Background()
 		fixedTime := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 		dv := libtime.DateOrDateTime(fixedTime)
 		d := dv.Ptr()
 
 		fm := domain.NewTaskFrontmatter(nil)
-		Expect(fm.SetStatus(domain.TaskStatusNext)).To(Succeed())
+		Expect(fm.SetStatus(ctx, domain.TaskStatusNext)).To(Succeed())
 		fm.SetTaskIdentifier("TASK-001")
 		fm.SetDeferDate(d)
 		fm.SetPlannedDate(d)

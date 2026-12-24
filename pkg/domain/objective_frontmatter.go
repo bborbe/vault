@@ -101,7 +101,9 @@ func (f ObjectiveFrontmatter) Completed() *libtime.Date {
 	if !ok || raw == "" {
 		return nil
 	}
-	t, err := parseFrontmatterTime(context.Background(), raw)
+	// Completed is a context-less value accessor: the parse is pure in-memory
+	// and cannot block, so context.TODO() marks the absent caller context.
+	t, err := parseFrontmatterTime(context.TODO(), raw)
 	if err != nil {
 		return nil
 	}
@@ -110,8 +112,8 @@ func (f ObjectiveFrontmatter) Completed() *libtime.Date {
 }
 
 // SetStatus validates and stores the status in the map.
-func (f *ObjectiveFrontmatter) SetStatus(s ObjectiveStatus) error {
-	if err := s.Validate(context.Background()); err != nil {
+func (f *ObjectiveFrontmatter) SetStatus(ctx context.Context, s ObjectiveStatus) error {
+	if err := s.Validate(ctx); err != nil {
 		return err
 	}
 	f.Set("status", string(s))
@@ -205,7 +207,7 @@ func (f ObjectiveFrontmatter) GetField(key string) string {
 func (f *ObjectiveFrontmatter) SetField(ctx context.Context, key, value string) error {
 	switch key {
 	case "status":
-		return f.SetStatus(ObjectiveStatus(value))
+		return f.SetStatus(ctx, ObjectiveStatus(value))
 	case "page_type":
 		f.SetPageType(value)
 	case "priority":

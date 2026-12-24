@@ -42,12 +42,12 @@ var _ = Describe("GoalFrontmatter", func() {
 
 	Describe("SetStatus", func() {
 		It("stores valid status", func() {
-			Expect(fm.SetStatus(domain.GoalStatusActive)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.GoalStatusActive)).To(Succeed())
 			Expect(fm.Status()).To(Equal(domain.GoalStatusActive))
 		})
 
 		It("returns error for invalid status", func() {
-			Expect(fm.SetStatus(domain.GoalStatus("garbage"))).NotTo(BeNil())
+			Expect(fm.SetStatus(ctx, domain.GoalStatus("garbage"))).NotTo(BeNil())
 		})
 	})
 
@@ -55,7 +55,7 @@ var _ = Describe("GoalFrontmatter", func() {
 		It(
 			"rejects aborted without aborted_reason and gate_successor and leaves the frontmatter unchanged",
 			func() {
-				err := fm.SetStatus(domain.GoalStatusAborted)
+				err := fm.SetStatus(ctx, domain.GoalStatusAborted)
 				Expect(err).NotTo(BeNil())
 				Expect(errors.Is(err, validation.Error)).To(BeTrue())
 				Expect(
@@ -66,7 +66,7 @@ var _ = Describe("GoalFrontmatter", func() {
 		)
 
 		It("accepts completed without close-out fields", func() {
-			Expect(fm.SetStatus(domain.GoalStatusCompleted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.GoalStatusCompleted)).To(Succeed())
 			Expect(fm.Status()).To(Equal(domain.GoalStatusCompleted))
 			Expect(fm.GetString("aborted_reason")).To(Equal(""))
 			Expect(fm.GetString("gate_successor")).To(Equal(""))
@@ -76,7 +76,7 @@ var _ = Describe("GoalFrontmatter", func() {
 			fm = domain.NewGoalFrontmatter(
 				map[string]any{"aborted_reason": "no longer needed", "gate_successor": "none"},
 			)
-			Expect(fm.SetStatus(domain.GoalStatusAborted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.GoalStatusAborted)).To(Succeed())
 			Expect(fm.Status()).To(Equal(domain.GoalStatusAborted))
 		})
 
@@ -84,13 +84,13 @@ var _ = Describe("GoalFrontmatter", func() {
 			fm = domain.NewGoalFrontmatter(
 				map[string]any{"aborted_reason": "all criteria met", "gate_successor": "none"},
 			)
-			Expect(fm.SetStatus(domain.GoalStatusCompleted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.GoalStatusCompleted)).To(Succeed())
 			Expect(fm.Status()).To(Equal(domain.GoalStatusCompleted))
 		})
 
 		It("rejects aborted when only aborted_reason is present", func() {
 			fm = domain.NewGoalFrontmatter(map[string]any{"aborted_reason": "no longer needed"})
-			err := fm.SetStatus(domain.GoalStatusAborted)
+			err := fm.SetStatus(ctx, domain.GoalStatusAborted)
 			Expect(err).NotTo(BeNil())
 			Expect(errors.Is(err, validation.Error)).To(BeTrue())
 			Expect(err.Error()).To(ContainSubstring("missing close-out field(s) gate_successor"))
@@ -101,7 +101,7 @@ var _ = Describe("GoalFrontmatter", func() {
 
 		It("rejects aborted when only gate_successor is present", func() {
 			fm = domain.NewGoalFrontmatter(map[string]any{"gate_successor": "none"})
-			err := fm.SetStatus(domain.GoalStatusAborted)
+			err := fm.SetStatus(ctx, domain.GoalStatusAborted)
 			Expect(err).NotTo(BeNil())
 			Expect(errors.Is(err, validation.Error)).To(BeTrue())
 			Expect(err.Error()).To(ContainSubstring("missing close-out field(s) aborted_reason"))
@@ -111,7 +111,7 @@ var _ = Describe("GoalFrontmatter", func() {
 			fm = domain.NewGoalFrontmatter(
 				map[string]any{"aborted_reason": "   ", "gate_successor": "none"},
 			)
-			err := fm.SetStatus(domain.GoalStatusAborted)
+			err := fm.SetStatus(ctx, domain.GoalStatusAborted)
 			Expect(err).NotTo(BeNil())
 			Expect(errors.Is(err, validation.Error)).To(BeTrue())
 			Expect(err.Error()).To(ContainSubstring("aborted_reason"))
@@ -125,7 +125,7 @@ var _ = Describe("GoalFrontmatter", func() {
 				domain.GoalStatusHold,
 			} {
 				fm = domain.NewGoalFrontmatter(nil)
-				Expect(fm.SetStatus(status)).To(Succeed())
+				Expect(fm.SetStatus(ctx, status)).To(Succeed())
 				Expect(fm.Status()).To(Equal(status))
 			}
 		})
@@ -177,7 +177,7 @@ var _ = Describe("GoalFrontmatter", func() {
 	Describe("SetStatus clears running", func() {
 		It("clears running on completed", func() {
 			Expect(fm.SetRunning(ctx, true)).To(Succeed())
-			Expect(fm.SetStatus(domain.GoalStatusCompleted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.GoalStatusCompleted)).To(Succeed())
 			Expect(fm.Running()).To(BeFalse())
 		})
 
@@ -186,13 +186,13 @@ var _ = Describe("GoalFrontmatter", func() {
 				map[string]any{"aborted_reason": "no longer needed", "gate_successor": "none"},
 			)
 			Expect(fm.SetRunning(ctx, true)).To(Succeed())
-			Expect(fm.SetStatus(domain.GoalStatusAborted)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.GoalStatusAborted)).To(Succeed())
 			Expect(fm.Running()).To(BeFalse())
 		})
 
 		It("leaves running untouched on a non-terminal status", func() {
 			Expect(fm.SetRunning(ctx, true)).To(Succeed())
-			Expect(fm.SetStatus(domain.GoalStatusInProgress)).To(Succeed())
+			Expect(fm.SetStatus(ctx, domain.GoalStatusInProgress)).To(Succeed())
 			Expect(fm.Running()).To(BeTrue())
 		})
 	})

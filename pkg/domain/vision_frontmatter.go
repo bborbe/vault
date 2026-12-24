@@ -62,8 +62,8 @@ func (f VisionFrontmatter) Assignee() string { return f.GetString("assignee") }
 func (f VisionFrontmatter) Tags() []string { return f.GetStringSlice("tags") }
 
 // SetStatus validates and stores the status in the map.
-func (f *VisionFrontmatter) SetStatus(s VisionStatus) error {
-	if err := s.Validate(context.Background()); err != nil {
+func (f *VisionFrontmatter) SetStatus(ctx context.Context, s VisionStatus) error {
+	if err := s.Validate(ctx); err != nil {
 		return err
 	}
 	f.Set("status", string(s))
@@ -120,7 +120,7 @@ func (f VisionFrontmatter) GetField(key string) string {
 func (f *VisionFrontmatter) SetField(ctx context.Context, key, value string) error {
 	switch key {
 	case "status":
-		return f.SetStatus(VisionStatus(value))
+		return f.SetStatus(ctx, VisionStatus(value))
 	case "page_type":
 		f.SetPageType(value)
 	case "priority":
