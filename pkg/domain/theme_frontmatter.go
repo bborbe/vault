@@ -87,8 +87,8 @@ func (f ThemeFrontmatter) TargetDate() *libtime.DateOrDateTime {
 func (f ThemeFrontmatter) Tags() []string { return f.GetStringSlice("tags") }
 
 // SetStatus validates and stores the status in the map.
-func (f *ThemeFrontmatter) SetStatus(s ThemeStatus) error {
-	if err := s.Validate(context.Background()); err != nil {
+func (f *ThemeFrontmatter) SetStatus(ctx context.Context, s ThemeStatus) error {
+	if err := s.Validate(ctx); err != nil {
 		return err
 	}
 	f.Set("status", string(s))
@@ -167,7 +167,7 @@ func (f ThemeFrontmatter) GetField(key string) string {
 func (f *ThemeFrontmatter) SetField(ctx context.Context, key, value string) error {
 	switch key {
 	case "status":
-		return f.SetStatus(ThemeStatus(value))
+		return f.SetStatus(ctx, ThemeStatus(value))
 	case "page_type":
 		f.SetPageType(value)
 	case "priority":

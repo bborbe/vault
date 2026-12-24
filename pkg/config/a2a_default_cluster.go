@@ -51,6 +51,8 @@ func ValidateA2ADefaultCluster(ctx context.Context, cluster string) error {
 	return nil
 }
 
+//counterfeiter:generate -o ../../mocks/a2a-default-cluster-writer.go --fake-name A2ADefaultClusterWriter . A2ADefaultClusterWriter
+
 // A2ADefaultClusterWriter persists a vault's default A2A cluster name into the
 // vault-cli config file. It is the only writer of that key.
 type A2ADefaultClusterWriter interface {
