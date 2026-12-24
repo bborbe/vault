@@ -30,6 +30,13 @@ type Notification struct {
 	TopicPrefix string `yaml:"topic_prefix,omitempty" json:"topic_prefix,omitempty"`
 }
 
+// ArchiveConfig is the optional per-vault archive setting. An absent
+// Archive field (nil) means archiving is off.
+type ArchiveConfig struct {
+	Enabled   bool `yaml:"enabled"               json:"enabled"`
+	AfterDays int  `yaml:"after_days,omitempty"  json:"after_days,omitempty"`
+}
+
 // Vault represents a single vault configuration.
 type Vault struct {
 	Path          string `yaml:"path"                           json:"path"`
@@ -68,6 +75,9 @@ type Vault struct {
 	// fallback behaviour. The value is validated when written and never when
 	// read, so a hand-edited config carrying a malformed value still lists.
 	A2ADefaultCluster string `yaml:"a2a_default_cluster,omitempty"  json:"a2a_default_cluster,omitempty"`
+	// Archive is the optional archive setting. Absent (nil) means archiving is
+	// off and nothing is moved.
+	Archive *ArchiveConfig `yaml:"archive,omitempty"  json:"archive,omitempty"`
 }
 
 // GetTasksDir returns the tasks directory, defaulting to "Tasks" if not set.
@@ -336,6 +346,16 @@ func (c *configLoader) Load(ctx context.Context) (*Config, error) {
 		normalized[strings.ToLower(key)] = vault
 	}
 	config.Vaults = normalized
+
+	for key, vault := range config.Vaults {
+		if vault.Archive != nil && vault.Archive.Enabled && vault.Archive.AfterDays < 1 {
+			return nil, errors.Errorf(
+				ctx,
+				"vault %s: archive.after_days must be at least 1 when archive is enabled",
+				key,
+			)
+		}
+	}
 
 	return &config, nil
 }
