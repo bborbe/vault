@@ -17,6 +17,13 @@ go get github.com/bborbe/vault
 
 The shared vault packages are being moved into this module from `vault-cli`. Until they land, the module contains the package declaration only.
 
+## Documentation
+
+- [Task format](docs/task-format.md) — a task file's frontmatter, body sections and a worked example
+- [Status and phase](docs/status-and-phase.md) — the status and phase values and the lifecycle
+- [Goals and topics](docs/goals-and-topics.md) — goals and the topics that group them
+- [Example task](docs/example-task.md) — a complete task file in the format
+
 ## Testing
 
 ```bash
