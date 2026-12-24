@@ -1,0 +1,15 @@
+.gemini/
+/.claude
+/.cursorignore
+/.mcp-*
+/.mcp-auth
+/.mcp.json
+/.serena
+/.update-logs/
+/CLAUDE.md
+/.dark-factory.lock
+/.dark-factory.log
+/prompts/log
+/vendor
+gha-creds-*.json
+/specs/log
