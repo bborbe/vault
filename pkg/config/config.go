@@ -33,8 +33,8 @@ type Notification struct {
 // ArchiveConfig is the optional per-vault archive setting. An absent
 // Archive field (nil) means archiving is off.
 type ArchiveConfig struct {
-	Enabled   bool `yaml:"enabled"               json:"enabled"`
-	AfterDays int  `yaml:"after_days,omitempty"  json:"after_days,omitempty"`
+	Enabled   bool `yaml:"enabled"              json:"enabled"`
+	AfterDays int  `yaml:"after_days,omitempty" json:"after_days,omitempty"`
 }
 
 // Vault represents a single vault configuration.
@@ -77,7 +77,7 @@ type Vault struct {
 	A2ADefaultCluster string `yaml:"a2a_default_cluster,omitempty"  json:"a2a_default_cluster,omitempty"`
 	// Archive is the optional archive setting. Absent (nil) means archiving is
 	// off and nothing is moved.
-	Archive *ArchiveConfig `yaml:"archive,omitempty"  json:"archive,omitempty"`
+	Archive *ArchiveConfig `yaml:"archive,omitempty"              json:"archive,omitempty"`
 }
 
 // GetTasksDir returns the tasks directory, defaulting to "Tasks" if not set.
