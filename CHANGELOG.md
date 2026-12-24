@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 - feat: add `pkg/storage`, `pkg/ops` and `pkg/index`, moved from `github.com/bborbe/vault-cli`, with their counterfeiter mocks regenerated in `mocks/` and the new `EscalationPublisher` mock; `Escalation` and the `EscalationPublisher` interface move here while `NewEscalationPublisher` and its Kafka, cqrs and notification imports stay in `vault-cli`.
+- feat: add the optional per-vault `archive` config block (`archive: {enabled, after_days}`): `Vault.Archive` is nil when the block is absent, so archiving is off unless a vault sets it; the loader refuses an enabled block whose `after_days` is below 1, naming `after_days`.
 
 ## v0.2.0
 
