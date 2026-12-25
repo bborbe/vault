@@ -53,6 +53,14 @@ func (r *recordingReader) ReadPage(
 	return r.inner.ReadPage(ctx, vaultPath, pagesDir, name)
 }
 
+func (r *recordingReader) ListArchivedPages(
+	ctx context.Context,
+	vaultPath string,
+	pagesDir string,
+) ([]*domain.Page, error) {
+	return r.inner.ListArchivedPages(ctx, vaultPath, pagesDir)
+}
+
 func (r *recordingReader) Count() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()

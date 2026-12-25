@@ -59,6 +59,14 @@ type PageReader interface {
 		pagesDir string,
 		name string,
 	) (*domain.Page, error)
+	// ListArchivedPages returns every page under <pagesDir>/archive/**
+	// recursively, through the same injected storage the single-page reads
+	// use (never a fresh storage with default configuration).
+	ListArchivedPages(
+		ctx context.Context,
+		vaultPath string,
+		pagesDir string,
+	) ([]*domain.Page, error)
 }
 
 //counterfeiter:generate -o ../../mocks/index-directory-lister.go --fake-name IndexDirectoryLister . DirectoryLister

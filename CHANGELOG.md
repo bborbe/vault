@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- feat: **archive-aware page storage and index:** `storage.PageStorage.ListArchivedPages` lists the pages under `<tasks_dir>/archive/YYYY/MM/DD/`, `storage` reads/writes a task page's archive path, and `pkg/index` exposes the archive table seams used by the archive-aware list and cleanup code (moved from `bborbe/vault-cli` `feat/archive-cleanup`, code and tests).
+
 ## v0.4.0
 
 - feat: add `pkg/storage`, `pkg/ops` and `pkg/index`, moved from `github.com/bborbe/vault-cli`, with their counterfeiter mocks regenerated in `mocks/` and the new `EscalationPublisher` mock; `Escalation` and the `EscalationPublisher` interface move here while `NewEscalationPublisher` and its Kafka, cqrs and notification imports stay in `vault-cli`.
