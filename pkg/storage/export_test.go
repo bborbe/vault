@@ -4,7 +4,11 @@
 
 package storage
 
-import "context"
+import (
+	"context"
+
+	"github.com/bborbe/vault/pkg/domain"
+)
 
 // Test-only exports of unexported baseStorage methods.
 // These functions are only visible to _test.go files in package storage_test.
@@ -59,4 +63,20 @@ func SplitFrontmatterForTest(content []byte) ([]byte, []byte, bool) {
 // SplitFrontmatterStringForTest exposes splitFrontmatterString for testing.
 func SplitFrontmatterStringForTest(content string) (string, string, bool) {
 	return splitFrontmatterString(content)
+}
+
+// WriteArchivedTaskBackForTest exposes writeArchivedTaskBack with an injected
+// remove hook so tests can model a concurrent cleanup or a failed remove.
+func WriteArchivedTaskBackForTest(
+	ctx context.Context,
+	task *domain.Task,
+	livePath string,
+	content []byte,
+	remove func(string) error,
+) error {
+	store := &taskStorage{
+		baseStorage: &baseStorage{config: DefaultConfig()},
+		removeFile:  remove,
+	}
+	return store.writeArchivedTaskBack(ctx, task, livePath, content)
 }

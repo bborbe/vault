@@ -6,6 +6,8 @@ package storage
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -163,6 +165,82 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 			Expect(statErr).To(BeNil())
 			_, liveErr := os.Stat(live)
 			Expect(os.IsNotExist(liveErr)).To(BeTrue())
+		})
+	})
+
+	Context("Archive rollback safety", func() {
+		It("Archive keeps the live copy when the archive copy is removed in between", func() {
+			root := GinkgoT().TempDir()
+			archivePath := filepath.Join(root, "Tasks", "archive", "2026", "12", "15", "Arch.md")
+			livePath := filepath.Join(root, "Tasks", "Arch.md")
+			writeArchiveMovebackFile(archivePath, "---\nstatus: completed\n---\n\nold\n")
+			task := domain.NewTask(
+				map[string]any{"status": "completed"},
+				domain.FileMetadata{Name: "Arch", FilePath: archivePath},
+				domain.Content(""),
+			)
+			remove := func(path string) error {
+				// A concurrent cleanup removes the archive copy just before our remove.
+				_ = os.Remove(path)
+				return fs.ErrNotExist
+			}
+
+			Expect(WriteArchivedTaskBackForTest(
+				ctx, task, livePath, []byte("new content"), remove,
+			)).To(Succeed())
+			Expect(task.FilePath).To(Equal(livePath))
+			content, err := os.ReadFile(livePath)
+			Expect(err).To(BeNil())
+			Expect(string(content)).To(Equal("new content"))
+			_, statErr := os.Stat(archivePath)
+			Expect(os.IsNotExist(statErr)).To(BeTrue())
+		})
+
+		It("Archive rolls back the live copy only when the archive copy is verified intact", func() {
+			root := GinkgoT().TempDir()
+			archivePath := filepath.Join(root, "Tasks", "archive", "2026", "12", "15", "Arch.md")
+			livePath := filepath.Join(root, "Tasks", "Arch.md")
+			writeArchiveMovebackFile(archivePath, "---\nstatus: completed\n---\n\nold\n")
+			task := domain.NewTask(
+				map[string]any{"status": "completed"},
+				domain.FileMetadata{Name: "Arch", FilePath: archivePath},
+				domain.Content(""),
+			)
+			remove := func(path string) error {
+				return &os.PathError{Op: "remove", Path: path, Err: fs.ErrPermission}
+			}
+
+			err := WriteArchivedTaskBackForTest(ctx, task, livePath, []byte("new content"), remove)
+			Expect(err).NotTo(BeNil())
+			_, statErr := os.Stat(livePath)
+			Expect(os.IsNotExist(statErr)).To(BeTrue())
+			got, readErr := os.ReadFile(archivePath)
+			Expect(readErr).To(BeNil())
+			Expect(string(got)).To(Equal("---\nstatus: completed\n---\n\nold\n"))
+		})
+
+		It("Archive keeps the live copy when the archive copy cannot be verified", func() {
+			root := GinkgoT().TempDir()
+			archivePath := filepath.Join(root, "Tasks", "archive", "2026", "12", "15", "Arch.md")
+			livePath := filepath.Join(root, "Tasks", "Arch.md")
+			writeArchiveMovebackFile(archivePath, "---\nstatus: completed\n---\n\nold\n")
+			task := domain.NewTask(
+				map[string]any{"status": "completed"},
+				domain.FileMetadata{Name: "Arch", FilePath: archivePath},
+				domain.Content(""),
+			)
+			remove := func(path string) error {
+				// The archived copy changed before our remove failed: never delete the
+				// live copy because the other copy is not verified to hold the old content.
+				_ = os.WriteFile(path, []byte("changed"), 0o600)
+				return errors.New("remove failed")
+			}
+
+			err := WriteArchivedTaskBackForTest(ctx, task, livePath, []byte("new content"), remove)
+			Expect(err).NotTo(BeNil())
+			got, readErr := os.ReadFile(livePath)
+			Expect(readErr).To(BeNil())
+			Expect(string(got)).To(Equal("new content"))
 		})
 	})
 

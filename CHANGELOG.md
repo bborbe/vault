@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- feat: **archive-aware page storage and index:** `storage.PageStorage.ListArchivedPages` lists the pages under `<tasks_dir>/archive/YYYY/MM/DD/`, `storage` reads/writes a task page's archive path, and `pkg/index` exposes the archive table seams used by the archive-aware list and cleanup code (moved from `bborbe/vault-cli` `feat/archive-cleanup`, code and tests).
+- feat: **archive-aware page storage and index:** `storage.PageStorage.ListArchivedPages` lists the pages under `<tasks_dir>/archive/YYYY/MM/DD/`, `storage` reads/writes a task page's archive path (`TaskStorage.WriteTask` now takes the vault path and moves an archived page back to its live path on reopen; the new `TaskStorage.WriteTaskInPlace` keeps maintenance writes in place), and `pkg/index` exposes the archive table seams used by the archive-aware list and cleanup code (moved from `bborbe/vault-cli` `feat/archive-cleanup`, code and tests).
 
 ## v0.4.0
 
