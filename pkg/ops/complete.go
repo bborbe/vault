@@ -168,7 +168,7 @@ func (c *completeOperation) Execute(
 	c.applyCompletionMetrics(ctx, task, completedD)
 
 	// Write updated task
-	if err := c.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := c.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return MutationResult{
 			Success: false,
 			Error:   err.Error(),
@@ -403,7 +403,7 @@ func (c *completeOperation) handleRecurringTask(
 	task.ClearMetricsOperatorPromptCount()
 
 	// Write updated task
-	if err := c.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := c.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return MutationResult{
 			Success: false,
 			Vault:   vaultName,

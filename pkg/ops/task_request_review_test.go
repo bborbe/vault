@@ -67,7 +67,7 @@ var _ = Describe("TaskRequestReviewOperation", func() {
 		Expect(result.Vault).To(Equal("vault-a"))
 
 		Expect(mockStore.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockStore.WriteTaskArgsForCall(0)
+		_, _, written := mockStore.WriteTaskArgsForCall(0)
 		Expect(written.Phase()).To(Equal(domain.TaskPhaseHumanReview.Ptr()))
 	})
 
@@ -169,7 +169,7 @@ var _ = Describe("TaskRequestReviewOperation", func() {
 		Expect(result.Success).To(BeTrue())
 
 		Expect(mockStore.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockStore.WriteTaskArgsForCall(0)
+		_, _, written := mockStore.WriteTaskArgsForCall(0)
 		Expect(written.Phase()).To(Equal(domain.TaskPhaseHumanReview.Ptr()))
 	})
 

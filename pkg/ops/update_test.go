@@ -152,7 +152,7 @@ status: todo
 
 			It("sets status to done", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 			})
 		})
@@ -177,7 +177,7 @@ status: in_progress
 
 			It("sets status to next", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusNext))
 			})
 		})
@@ -203,7 +203,7 @@ status: next
 			It("promotes the status to in_progress instead of next", func() {
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			})
 		})
@@ -228,7 +228,7 @@ status: next
 
 			It("keeps the existing demotion to next", func() {
 				Expect(err).To(BeNil())
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusNext))
 			})
 		})
@@ -255,7 +255,7 @@ status: placeholder
 
 				It("keeps the original status", func() {
 					Expect(err).To(BeNil())
-					_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
 					Expect(writtenTask.Status()).To(Equal(status))
 				})
 			},
@@ -291,7 +291,7 @@ status: todo
 
 			It("sets status to in_progress", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			})
 		})
@@ -316,7 +316,7 @@ status: todo
 
 			It("sets status to in_progress", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			})
 		})
@@ -381,7 +381,7 @@ status: todo
 		})
 
 		It("persists status completed without close-out fields", func() {
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 			Expect(writtenTask.GetString("aborted_reason")).To(Equal(""))
 			Expect(writtenTask.GetString("gate_successor")).To(Equal(""))

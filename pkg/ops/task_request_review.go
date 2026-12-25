@@ -105,7 +105,7 @@ func (o *taskRequestReviewOperation) Execute(
 	}
 
 	task.SetPhase(domain.TaskPhaseHumanReview.Ptr())
-	if err := o.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := o.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return MutationResult{
 			Success: false,
 			Error:   err.Error(),

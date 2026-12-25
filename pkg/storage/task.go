@@ -111,7 +111,7 @@ func (t *taskStorage) findTaskByIdentifier(
 // its live path first (exclusive create, so a concurrent live task is never
 // overwritten) and its archived copy is removed afterwards, leaving exactly one
 // copy at the live path.
-func (t *taskStorage) WriteTask(ctx context.Context, task *domain.Task) error {
+func (t *taskStorage) WriteTask(ctx context.Context, vaultPath string, task *domain.Task) error {
 	if task.TaskIdentifier() == "" {
 		task.SetTaskIdentifier(uuid.New().String())
 	}
@@ -123,12 +123,17 @@ func (t *taskStorage) WriteTask(ctx context.Context, task *domain.Task) error {
 	if err != nil {
 		return errors.Wrap(ctx, err, "serialize frontmatter")
 	}
-	livePath, moveBack, err := archiveMoveBackPath(task.FilePath, t.config.TasksDir)
+	livePath, moveBack, err := archiveMoveBackPath(
+		ctx, vaultPath, task.FilePath, t.config.TasksDir,
+	)
 	if err != nil {
 		return errors.Wrapf(ctx, err, "resolve live path for archived task %s", task.FilePath)
 	}
 	if moveBack {
-		return writeArchivedTaskBack(ctx, task, livePath, []byte(content))
+		if err := writeArchivedTaskBack(ctx, task, livePath, []byte(content)); err != nil {
+			return errors.Wrapf(ctx, err, "write archived task back to %s", livePath)
+		}
+		return nil
 	}
 	if err := os.WriteFile(task.FilePath, []byte(content), 0600); err != nil { //#nosec G306 -- task files require 0600
 		return errors.Wrapf(ctx, err, "write file %s", task.FilePath)
@@ -193,41 +198,53 @@ func writeExclusiveFile(ctx context.Context, path string, content []byte) error 
 }
 
 // archiveMoveBackPath returns the live tasks-folder destination for a task file
-// stored under <tasksDir>/archive/. ok is false when filePath is not an
-// archived task. An archived path whose destination would escape the live tasks
-// folder or whose base filename is empty, "." or ".." is rejected with an
-// error. The last marker occurrence is used so a vault path that itself
-// contains <tasksDir>/archive/ does not shift the derived vault root.
-func archiveMoveBackPath(filePath, tasksDir string) (string, bool, error) {
-	sep := string(filepath.Separator)
-	rawBase := filepath.Base(filePath)
-	if rawBase == "" || rawBase == "." || rawBase == ".." || rawBase == sep ||
-		strings.HasSuffix(filePath, sep) {
-		return "", false, stderrors.New("invalid archived task path: " + filePath)
+// stored at exactly <tasksDir>/archive/YYYY/MM/DD/<name>.md relative to
+// vaultPath. ok is false when filePath is a live task (including nested live
+// folders) or does not match that archive layout; a path outside the tasks
+// folder is not an archived task. The real vaultPath is used, never a marker
+// search, so a vault path that itself contains <tasksDir>/archive/ cannot
+// misclassify a live task.
+func archiveMoveBackPath(
+	ctx context.Context,
+	vaultPath string,
+	filePath string,
+	tasksDir string,
+) (string, bool, error) {
+	tasksRoot := filepath.Join(vaultPath, tasksDir)
+	rel, err := filepath.Rel(tasksRoot, filePath)
+	if err != nil {
+		return "", false, errors.Wrapf(ctx, err, "resolve path %s under %s", filePath, tasksRoot)
 	}
-	cleanTasksDir := filepath.Clean(tasksDir)
-	if cleanTasksDir == "." || cleanTasksDir == sep {
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false, nil
 	}
-	cleanPath := filepath.Clean(filePath)
-	marker := sep + cleanTasksDir + sep + "archive" + sep
-	idx := strings.LastIndex(cleanPath, marker)
-	if idx < 0 {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	if len(parts) != 5 || parts[0] != "archive" {
 		return "", false, nil
 	}
-	vaultRoot := cleanPath[:idx]
-	base := filepath.Base(cleanPath)
-	if base == "" || base == "." || base == ".." || base == sep {
-		return "", false, stderrors.New("invalid archived task path: " + filePath)
+	if !archiveDateSegment(parts[1], 4) || !archiveDateSegment(parts[2], 2) ||
+		!archiveDateSegment(parts[3], 2) {
+		return "", false, nil
 	}
-	liveDir := filepath.Join(vaultRoot, cleanTasksDir)
-	livePath := filepath.Join(liveDir, base)
-	rel, err := filepath.Rel(liveDir, livePath)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+sep) ||
-		filepath.Base(livePath) != base {
-		return "", false, stderrors.New("archived task destination escapes tasks dir: " + filePath)
+	name := parts[4]
+	if name == "" || name == "." || name == ".." || !strings.HasSuffix(name, ".md") {
+		return "", false, nil
 	}
+	livePath := filepath.Join(tasksRoot, name)
 	return livePath, true, nil
+}
+
+// archiveDateSegment reports whether segment is exactly width ASCII digits.
+func archiveDateSegment(segment string, width int) bool {
+	if len(segment) != width {
+		return false
+	}
+	for i := 0; i < len(segment); i++ {
+		if segment[i] < '0' || segment[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // FindTaskByName searches for a task by name in the vault.

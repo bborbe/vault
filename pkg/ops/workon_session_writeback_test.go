@@ -139,7 +139,7 @@ body
 				if err := fresh.SetField(ctx, "session_note", "written by the headless turn"); err != nil {
 					return nil, err
 				}
-				if err := taskStore.WriteTask(ctx, fresh); err != nil {
+				if err := taskStore.WriteTask(ctx, vaultPath, fresh); err != nil {
 					return nil, err
 				}
 				if _, err := stdout.WriteString(
@@ -309,7 +309,7 @@ body
 					return nil, err
 				}
 				fresh.SetPhase(domain.TaskPhasePlanning.Ptr())
-				if err := taskStore.WriteTask(ctx, fresh); err != nil {
+				if err := taskStore.WriteTask(ctx, vaultPath, fresh); err != nil {
 					return nil, err
 				}
 				done := make(chan error, 1)
@@ -419,7 +419,7 @@ body
 					return nil, err
 				}
 				fresh.SetPhase(domain.TaskPhasePlanning.Ptr())
-				if err := taskStore.WriteTask(ctx, fresh); err != nil {
+				if err := taskStore.WriteTask(ctx, vaultPath, fresh); err != nil {
 					return nil, err
 				}
 				if _, err := stdout.WriteString(
@@ -505,7 +505,7 @@ body
 					return nil, err
 				}
 				fresh.SetPhase(domain.TaskPhasePlanning.Ptr())
-				if err := taskStore.WriteTask(ctx, fresh); err != nil {
+				if err := taskStore.WriteTask(ctx, vaultPath, fresh); err != nil {
 					return nil, err
 				}
 				if _, err := stdout.WriteString(

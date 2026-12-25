@@ -65,7 +65,7 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 			task.Content = domain.Content(
 				"---\nstatus: completed\ntask_identifier: id-1\n---\n\nupdated body\n",
 			)
-			Expect(store.WriteTask(ctx, task)).To(Succeed())
+			Expect(store.WriteTask(ctx, vaultPath, task)).To(Succeed())
 			Expect(task.FilePath).To(Equal(live))
 
 			content, err := os.ReadFile(live)
@@ -94,7 +94,7 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 			Expect(task.FilePath).To(Equal(liveTaskPath))
 
 			Expect(task.SetField(ctx, "status", "in_progress")).To(Succeed())
-			Expect(store.WriteTask(ctx, task)).To(Succeed())
+			Expect(store.WriteTask(ctx, vaultPath, task)).To(Succeed())
 			Expect(task.FilePath).To(Equal(liveTaskPath))
 
 			content, err := os.ReadFile(liveTaskPath)
@@ -112,7 +112,7 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 			writeArchiveMovebackFile(live, "---\nstatus: next\n---\n\nlive original\n")
 			Expect(task.SetField(ctx, "status", "in_progress")).To(Succeed())
 
-			err = store.WriteTask(ctx, task)
+			err = store.WriteTask(ctx, vaultPath, task)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(ContainSubstring("already exists"))
 
@@ -135,7 +135,7 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 			Expect(os.Symlink(target, live)).To(Succeed())
 			Expect(task.SetField(ctx, "status", "in_progress")).To(Succeed())
 
-			err = store.WriteTask(ctx, task)
+			err = store.WriteTask(ctx, vaultPath, task)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(ContainSubstring("symlink"))
 
@@ -158,7 +158,7 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 			Expect(os.Chmod(tasksDir, 0o550)).To(Succeed())
 			DeferCleanup(func() { _ = os.Chmod(tasksDir, 0o750) })
 
-			Expect(store.WriteTask(ctx, task)).NotTo(Succeed())
+			Expect(store.WriteTask(ctx, vaultPath, task)).NotTo(Succeed())
 			_, statErr := os.Stat(archive)
 			Expect(statErr).To(BeNil())
 			_, liveErr := os.Stat(live)
@@ -166,40 +166,99 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 		})
 	})
 
+	Context("Archive vault path containing the marker", func() {
+		It("Archive WriteTask keeps a live page and moves an archived page in such a vault", func() {
+			root := GinkgoT().TempDir()
+			markerVault := filepath.Join(root, "Tasks", "archive", "vault")
+			markerStore := NewTaskStorage(&Config{TasksDir: "Tasks"})
+			livePath := filepath.Join(markerVault, "Tasks", "Live.md")
+			archivedPath := filepath.Join(
+				markerVault, "Tasks", "archive", "2026", "12", "15", "Arch.md",
+			)
+			nestedPath := filepath.Join(markerVault, "Tasks", "sub", "Nested.md")
+			writeArchiveMovebackFile(
+				livePath,
+				"---\nstatus: next\ntask_identifier: id-live\n---\n\nlive body\n",
+			)
+			writeArchiveMovebackFile(
+				archivedPath,
+				"---\nstatus: completed\ntask_identifier: id-arch\n---\n\narchived body\n",
+			)
+			writeArchiveMovebackFile(
+				nestedPath,
+				"---\nstatus: next\ntask_identifier: id-nested\n---\n\nnested body\n",
+			)
+
+			liveTask, err := markerStore.FindTaskByName(ctx, markerVault, "Live")
+			Expect(err).To(BeNil())
+			Expect(liveTask.FilePath).To(Equal(livePath))
+			Expect(liveTask.SetField(ctx, "status", "in_progress")).To(Succeed())
+			Expect(markerStore.WriteTask(ctx, markerVault, liveTask)).To(Succeed())
+			liveContent, err := os.ReadFile(livePath)
+			Expect(err).To(BeNil())
+			Expect(string(liveContent)).To(ContainSubstring("status: in_progress"))
+			Expect(archiveMovebackMatches(markerVault, "Live.md")).To(Equal([]string{livePath}))
+
+			archivedTask, err := markerStore.FindTaskByName(ctx, markerVault, "Arch")
+			Expect(err).To(BeNil())
+			Expect(archivedTask.FilePath).To(Equal(archivedPath))
+			Expect(archivedTask.SetField(ctx, "status", "in_progress")).To(Succeed())
+			Expect(markerStore.WriteTask(ctx, markerVault, archivedTask)).To(Succeed())
+			Expect(archivedTask.FilePath).To(Equal(filepath.Join(markerVault, "Tasks", "Arch.md")))
+			Expect(archiveMovebackMatches(markerVault, "Arch.md")).To(Equal(
+				[]string{filepath.Join(markerVault, "Tasks", "Arch.md")},
+			))
+
+			nestedTask := domain.NewTask(
+				map[string]any{"status": "next", "task_identifier": "id-nested"},
+				domain.FileMetadata{Name: "Nested", FilePath: nestedPath},
+				domain.Content("---\nstatus: next\ntask_identifier: id-nested\n---\n\nnested body\n"),
+			)
+			Expect(markerStore.WriteTask(ctx, markerVault, nestedTask)).To(Succeed())
+			Expect(nestedTask.FilePath).To(Equal(nestedPath))
+			nestedContent, err := os.ReadFile(nestedPath)
+			Expect(err).To(BeNil())
+			Expect(string(nestedContent)).To(ContainSubstring("nested body"))
+		})
+	})
+
 	Context("Archive path derivation table", func() {
 		DescribeTable("Archive move-back path derivation",
-			func(filePath, tasksDir, wantLive string, wantOK, wantErr bool) {
-				livePath, ok, err := archiveMoveBackPath(filePath, tasksDir)
-				if wantErr {
-					Expect(err).NotTo(BeNil())
-					return
-				}
+			func(vaultPath, filePath, tasksDir, wantLive string, wantOK bool) {
+				livePath, ok, err := archiveMoveBackPath(ctx, vaultPath, filePath, tasksDir)
 				Expect(err).To(BeNil())
 				Expect(ok).To(Equal(wantOK))
 				Expect(livePath).To(Equal(wantLive))
 			},
 			Entry("Archive live path is untouched",
-				"/vault/Tasks/Foo.md", "Tasks", "", false, false),
+				"/vault", "/vault/Tasks/Foo.md", "Tasks", "", false),
 			Entry("Archive archived path maps to live",
-				"/vault/Tasks/archive/2026/12/15/Foo.md", "Tasks",
-				"/vault/Tasks/Foo.md", true, false),
-			Entry("Archive dot base is rejected",
-				"/vault/Tasks/archive/.", "Tasks", "", false, true),
-			Entry("Archive dotdot base is rejected",
-				"/vault/Tasks/archive/..", "Tasks", "", false, true),
-			Entry("Archive trailing separator is rejected",
-				"/vault/Tasks/archive/", "Tasks", "", false, true),
-			Entry("Archive vault path containing the marker keeps the vault root",
-				"/home/Tasks/archive/vault/Tasks/archive/2026/12/15/Foo.md", "Tasks",
-				"/home/Tasks/archive/vault/Tasks/Foo.md", true, false),
-			Entry("Archive nested tasks dir maps to live",
-				"/vault/Projects/Tasks/archive/2026/12/15/Foo.md", "Projects/Tasks",
-				"/vault/Projects/Tasks/Foo.md", true, false),
+				"/vault", "/vault/Tasks/archive/2026/12/15/Foo.md", "Tasks",
+				"/vault/Tasks/Foo.md", true),
+			Entry("Archive live task in a vault path containing the marker is untouched",
+				"/vault/Tasks/archive/vault", "/vault/Tasks/archive/vault/Tasks/Live.md", "Tasks",
+				"", false),
+			Entry("Archive archived task in a vault path containing the marker maps to live",
+				"/vault/Tasks/archive/vault",
+				"/vault/Tasks/archive/vault/Tasks/archive/2026/12/15/Foo.md", "Tasks",
+				"/vault/Tasks/archive/vault/Tasks/Foo.md", true),
+			Entry("Archive nested live folder is untouched",
+				"/vault", "/vault/Tasks/sub/Foo.md", "Tasks", "", false),
+			Entry("Archive nested archive folder is untouched",
+				"/vault", "/vault/Tasks/archive/2026/12/15/sub/Foo.md", "Tasks", "", false),
+			Entry("Archive archive path with a short date is untouched",
+				"/vault", "/vault/Tasks/archive/2026/12/Foo.md", "Tasks", "", false),
+			Entry("Archive archive path with a non-numeric date is untouched",
+				"/vault", "/vault/Tasks/archive/2026/ab/15/Foo.md", "Tasks", "", false),
+			Entry("Archive archive path with a non-md name is untouched",
+				"/vault", "/vault/Tasks/archive/2026/12/15/Foo.txt", "Tasks", "", false),
 			Entry("Archive path outside tasks dir is untouched",
-				"/vault/Other/archive/2026/12/15/Foo.md", "Tasks", "", false, false),
-			Entry("Archive dotdot segment is cleaned before matching",
-				"/vault/Tasks/archive/x/../Foo.md", "Tasks",
-				"/vault/Tasks/Foo.md", true, false),
+				"/vault", "/vault/Other/archive/2026/12/15/Foo.md", "Tasks", "", false),
+			Entry("Archive path outside vault is untouched",
+				"/vault", "/elsewhere/Tasks/archive/2026/12/15/Foo.md", "Tasks", "", false),
+			Entry("Archive nested tasks dir maps to live",
+				"/vault", "/vault/Projects/Tasks/archive/2026/12/15/Foo.md", "Projects/Tasks",
+				"/vault/Projects/Tasks/Foo.md", true),
 		)
 	})
 })

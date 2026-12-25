@@ -415,7 +415,7 @@ var _ = Describe("WriteTask UUID generation", func() {
 	})
 
 	It("generates a UUID when TaskIdentifier is empty", func() {
-		Expect(store.WriteTask(ctx, task)).To(Succeed())
+		Expect(store.WriteTask(ctx, vaultDir, task)).To(Succeed())
 		content, err := os.ReadFile(taskPath) //#nosec G304 -- test file
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(content)).To(ContainSubstring("task_identifier:"))
@@ -423,7 +423,7 @@ var _ = Describe("WriteTask UUID generation", func() {
 
 	It("preserves an existing TaskIdentifier", func() {
 		task.SetTaskIdentifier("my-stable-uuid")
-		Expect(store.WriteTask(ctx, task)).To(Succeed())
+		Expect(store.WriteTask(ctx, vaultDir, task)).To(Succeed())
 		content, err := os.ReadFile(taskPath) //#nosec G304 -- test file
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(content)).To(ContainSubstring("task_identifier: my-stable-uuid"))
@@ -431,14 +431,14 @@ var _ = Describe("WriteTask UUID generation", func() {
 
 	It("round-trips TaskIdentifier through read", func() {
 		task.SetTaskIdentifier("round-trip-uuid")
-		Expect(store.WriteTask(ctx, task)).To(Succeed())
+		Expect(store.WriteTask(ctx, vaultDir, task)).To(Succeed())
 		read, err := store.ReadTask(ctx, vaultDir, domain.TaskID("My Task"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(read.TaskIdentifier()).To(Equal("round-trip-uuid"))
 	})
 
 	It("auto-generated UUID is non-empty and matches UUID pattern", func() {
-		Expect(store.WriteTask(ctx, task)).To(Succeed())
+		Expect(store.WriteTask(ctx, vaultDir, task)).To(Succeed())
 		content, err := os.ReadFile(taskPath) //#nosec G304 -- test file
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(content)).To(MatchRegexp(`task_identifier: \S+`))

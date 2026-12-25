@@ -72,7 +72,7 @@ var _ = Describe("task set refusal for blocked_by", func() {
 		setValue("blocked_by", "")
 		Expect(err).To(BeNil())
 		Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
 		Expect(written.Get("blocked_by")).To(Equal(""))
 		Expect(written.BlockedBy()).To(BeEmpty())
 	})
@@ -89,7 +89,7 @@ var _ = Describe("task set refusal for blocked_by", func() {
 			setValue(k, v)
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, written := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
 			assert(written)
 		},
 		Entry("tags comma-split into a list", "tags", "a,b",

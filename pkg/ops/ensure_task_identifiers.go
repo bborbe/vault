@@ -67,7 +67,7 @@ func (e *ensureAllTaskIdentifiersOperation) Execute(
 		}
 
 		// WriteTask auto-generates the UUID when TaskIdentifier is empty.
-		if writeErr := e.taskStorage.WriteTask(ctx, task); writeErr != nil {
+		if writeErr := e.taskStorage.WriteTask(ctx, vaultPath, task); writeErr != nil {
 			slog.Warn("backfill: skipping task write error",
 				"file", task.FilePath,
 				"error", writeErr,

@@ -60,7 +60,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(result.Vault).To(Equal("vault-a"))
 
 		Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Status()).To(Equal(domain.TaskStatusNext))
 		Expect(written.Phase()).To(Equal(domain.TaskPhasePlanning.Ptr()))
 		Expect(written.GetString("approved_by")).To(Equal("operator"))
@@ -75,7 +75,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(result.Success).To(BeTrue())
 
 		Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Status()).To(Equal(domain.TaskStatusInProgress))
 		Expect(written.Phase()).To(Equal(domain.TaskPhasePlanning.Ptr()))
 	})
@@ -84,7 +84,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
 		Expect(execErr).To(BeNil())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		raw, ok := written.Get("approved_at").(time.Time)
 		Expect(ok).To(BeTrue())
 		Expect(raw.Equal(pinned.Now().Time())).To(BeTrue())
@@ -94,7 +94,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
 		Expect(execErr).To(BeNil())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		out, marshalErr := yaml.Marshal(written.RawMap())
 		Expect(marshalErr).NotTo(HaveOccurred())
 		Expect(string(out)).To(ContainSubstring("approved_at: 2026-03-03T12:00:00Z"))
@@ -111,7 +111,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "Manager Layer", "", "")
 		Expect(execErr).To(BeNil())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.GetString("approved_by")).To(Equal("Manager Layer"))
 	})
 
@@ -129,7 +129,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
 		Expect(execErr).To(BeNil())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Assignee()).To(Equal("someone"))
 		Expect(written.Priority()).To(Equal(domain.Priority(1)))
 		Expect(written.PageType()).To(Equal("task"))
@@ -157,7 +157,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(result.Success).To(BeTrue())
 
 		Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Assignee()).To(Equal("bborbe"))
 	})
 
@@ -176,7 +176,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(execErr).To(BeNil())
 		Expect(result.Success).To(BeTrue())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Assignee()).To(Equal("someone-else"))
 	})
 
@@ -195,7 +195,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(execErr).To(BeNil())
 		Expect(result.Success).To(BeTrue())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Assignee()).To(Equal("X"))
 	})
 
@@ -214,7 +214,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(execErr).To(BeNil())
 		Expect(result.Success).To(BeTrue())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Assignee()).To(Equal("X"))
 	})
 
@@ -280,7 +280,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(result.Success).To(BeTrue())
 
 		Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Phase()).To(Equal(domain.TaskPhasePlanning.Ptr()))
 		Expect(written.Status()).To(Equal(domain.TaskStatusInProgress))
 		Expect(written.GetString("approved_by")).To(Equal("operator"))
@@ -326,7 +326,7 @@ var _ = Describe("TaskApproveOperation", func() {
 			Expect(result.Vault).To(Equal("vault-a"))
 
 			Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-			_, written := mockStorage.WriteTaskArgsForCall(0)
+			_, _, written := mockStorage.WriteTaskArgsForCall(0)
 			Expect(written.Phase()).To(Equal(domain.TaskPhasePlanning.Ptr()))
 			// Byte-identical preservation: the written value is the seeded value,
 			// including nil for a key that was never there.
@@ -376,7 +376,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(execErr).To(BeNil())
 
 		Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Phase()).To(Equal(domain.TaskPhasePlanning.Ptr()))
 		raw, ok := written.Get("reapproved_at").(time.Time)
 		Expect(ok).To(BeTrue())
@@ -395,7 +395,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
 		Expect(execErr).To(BeNil())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		out, marshalErr := yaml.Marshal(written.RawMap())
 		Expect(marshalErr).NotTo(HaveOccurred())
 		Expect(string(out)).To(ContainSubstring("reapproved_at: 2026-03-03T12:00:00Z"))
@@ -414,7 +414,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
 		Expect(execErr).To(BeNil())
 
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Get("reapproved_at")).To(BeNil())
 		Expect(written.Get("approved_at")).NotTo(BeNil())
 	})
@@ -432,7 +432,7 @@ var _ = Describe("TaskApproveOperation", func() {
 			Expect(execErr).To(BeNil())
 
 			Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-			_, written := mockStorage.WriteTaskArgsForCall(0)
+			_, _, written := mockStorage.WriteTaskArgsForCall(0)
 			raw, ok := written.Get("reapproved_at").(time.Time)
 			Expect(ok).To(BeTrue())
 			Expect(raw.Equal(pinned.Now().Time())).To(BeTrue())
@@ -471,7 +471,7 @@ var _ = Describe("TaskApproveOperation", func() {
 
 		_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
 		Expect(execErr).To(BeNil())
-		_, firstWritten := mockStorage.WriteTaskArgsForCall(0)
+		_, _, firstWritten := mockStorage.WriteTaskArgsForCall(0)
 		firstRaw, ok := firstWritten.Get("reapproved_at").(time.Time)
 		Expect(ok).To(BeTrue())
 		Expect(firstRaw.Equal(pinned.Now().Time())).To(BeTrue())
@@ -489,7 +489,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(execErr).To(BeNil())
 
 		Expect(mockStorage.WriteTaskCallCount()).To(Equal(2))
-		_, secondWritten := mockStorage.WriteTaskArgsForCall(1)
+		_, _, secondWritten := mockStorage.WriteTaskArgsForCall(1)
 		secondRaw, ok := secondWritten.Get("reapproved_at").(time.Time)
 		Expect(ok).To(BeTrue())
 		Expect(secondRaw.Equal(pinned.Now().Time())).To(BeTrue())
@@ -568,7 +568,7 @@ var _ = Describe("TaskApproveOperation", func() {
 		Expect(result.Success).To(BeTrue())
 
 		Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-		_, written := mockStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockStorage.WriteTaskArgsForCall(0)
 		Expect(written.Phase()).To(Equal(domain.TaskPhasePlanning.Ptr()))
 		// No approval is fabricated onto the null key.
 		Expect(written.Get("approved_by")).To(BeNil())
@@ -645,7 +645,7 @@ var _ = Describe("TaskApproveOperation", func() {
 				Expect(execErr).To(BeNil())
 				Expect(result.Success).To(BeTrue())
 				Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
-				_, written := mockStorage.WriteTaskArgsForCall(0)
+				_, _, written := mockStorage.WriteTaskArgsForCall(0)
 				Expect(written.Get("approved_at")).NotTo(BeNil())
 				// The count is never read: the list scan went with the cap.
 				Expect(mockStorage.ListTasksStrictCallCount()).To(Equal(0))

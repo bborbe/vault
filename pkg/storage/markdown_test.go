@@ -156,7 +156,7 @@ This task has a string priority value that cannot be parsed as integer and retur
 				Expect(task.SetField(ctx, "aborted_reason", "test reason")).To(Succeed())
 				Expect(task.SetField(ctx, "gate_successor", "none")).To(Succeed())
 				Expect(task.SetStatus(ctx, domain.TaskStatusCompleted)).To(Succeed())
-				Expect(store.WriteTask(ctx, task)).To(Succeed())
+				Expect(store.WriteTask(ctx, vaultPath, task)).To(Succeed())
 
 				// Read back and verify
 				updatedTask, err := store.ReadTask(ctx, vaultPath, "Test Task")
@@ -186,7 +186,7 @@ This task has a string priority value that cannot be parsed as integer and retur
 					domain.Content("---\nstatus: todo\n---\n"),
 				)
 
-				err = store.WriteTask(ctx, task)
+				err = store.WriteTask(ctx, vaultPath, task)
 				Expect(err).NotTo(BeNil())
 			})
 
@@ -219,7 +219,7 @@ Task with all fields.
 				)
 
 				// Write task
-				Expect(store.WriteTask(ctx, newTask)).To(Succeed())
+				Expect(store.WriteTask(ctx, vaultPath, newTask)).To(Succeed())
 
 				// Find by name
 				found, err := store.FindTaskByName(ctx, vaultPath, "Complete Task")
@@ -818,7 +818,7 @@ Task body content.
 				)
 
 				// Write the task
-				Expect(store.WriteTask(ctx, task)).To(Succeed())
+				Expect(store.WriteTask(ctx, vaultPath, task)).To(Succeed())
 
 				// Read raw file bytes
 				rawBytes, err := os.ReadFile(task.FilePath)
@@ -865,7 +865,7 @@ This content itself has frontmatter delimiters.
 				)
 
 				// Write the task
-				Expect(store.WriteTask(ctx, task)).To(Succeed())
+				Expect(store.WriteTask(ctx, vaultPath, task)).To(Succeed())
 
 				// Read raw file bytes
 				rawBytes, err := os.ReadFile(task.FilePath)
