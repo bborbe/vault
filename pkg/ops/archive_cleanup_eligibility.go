@@ -249,22 +249,28 @@ func archiveCollectReferrerLinks(
 	}
 }
 
-// archiveFrontmatterList reads a frontmatter field only when it is a YAML
-// list. A scalar is ignored, matching the vault entity model (blockedByList)
-// instead of comma-splitting a malformed scalar into extra links.
+// archiveFrontmatterList reads a frontmatter field as a YAML list or a single
+// value. For protection the wider reading is always right: a scalar such as
+// `goals: [[X]]` (which the parser stores as a quoted scalar) still names X,
+// and reading it only keeps more pages live. Comma-splitting is not done.
 func archiveFrontmatterList(data map[string]any, field string) []string {
 	raw, ok := data[field]
 	if !ok {
 		return nil
 	}
-	switch list := raw.(type) {
+	switch value := raw.(type) {
+	case string:
+		if strings.TrimSpace(value) == "" {
+			return nil
+		}
+		return []string{value}
 	case []string:
-		return list
+		return value
 	case []any:
-		result := make([]string, 0, len(list))
-		for _, item := range list {
-			if value, ok := item.(string); ok {
-				result = append(result, value)
+		result := make([]string, 0, len(value))
+		for _, item := range value {
+			if itemValue, ok := item.(string); ok {
+				result = append(result, itemValue)
 			}
 		}
 		return result
@@ -681,6 +687,9 @@ func parseArchiveHistory(
 	hasTime := false
 	tokens := strings.Split(string(output), "\x00")
 	for i := 0; i < len(tokens); i++ {
+		if err := archiveParseCtxError(ctx, i); err != nil {
+			return nil, err
+		}
 		token := strings.TrimLeft(tokens[i], "\r\n")
 		if token == "" {
 			continue
@@ -715,6 +724,20 @@ func parseArchiveHistory(
 		})
 	}
 	return history, nil
+}
+
+// archiveParseCtxError checks ctx cancellation every 1024 tokens so a large
+// history parse stays cancellable.
+func archiveParseCtxError(ctx context.Context, tokenIndex int) error {
+	if tokenIndex%1024 != 0 {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return errors.Wrap(ctx, ctx.Err(), "parse archive history")
+	default:
+		return nil
+	}
 }
 
 // parseArchiveRawMeta parses the `:oldmode newmode oldsha newsha status` token

@@ -281,6 +281,22 @@ var _ = Describe("Archive cleanup operation", func() {
 			Expect(runner.calls).To(BeEmpty())
 		})
 
+		DescribeTable("Archive rejects an invalid vault name",
+			func(vaultName string) {
+				options := archiveOptions(fixture)
+				options.VaultName = vaultName
+				_, err := op.Execute(ctx, options)
+				Expect(err).NotTo(BeNil())
+				Expect(err.Error()).To(ContainSubstring("vault name"))
+				Expect(runner.calls).To(BeEmpty())
+			},
+			Entry("empty", ""),
+			Entry("dot", "."),
+			Entry("dotdot", ".."),
+			Entry("slash", "a/b"),
+			Entry("backslash", `a\b`),
+		)
+
 		It("Archive rejects an empty tasks dir", func() {
 			options := archiveOptions(fixture)
 			options.TasksDir = "  "

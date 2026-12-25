@@ -5,13 +5,44 @@
 package ops_test
 
 import (
+	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/bborbe/vault/pkg/ops"
 )
+
+// archiveFailingPushRunner fails the push command with a real exit 128 and
+// stderr carrying URL credentials, modelling an authentication failure.
+type archiveFailingPushRunner struct {
+	inner ops.ArchiveGitRunner
+}
+
+func (r *archiveFailingPushRunner) Run(
+	ctx context.Context,
+	dir string,
+	env []string,
+	stdin []byte,
+	args ...string,
+) ([]byte, []byte, error) {
+	if len(args) > 0 && args[0] == "push" {
+		cmd := exec.CommandContext(
+			ctx, "sh", "-c",
+			"echo 'fatal: Authentication failed for https://user:secret@example.com/repo.git' >&2; exit 128",
+		)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout = &stdout
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		return stdout.Bytes(), stderr.Bytes(), err
+	}
+	return r.inner.Run(ctx, dir, env, stdin, args...)
+}
 
 func archiveInstallRejectingHook(f *archiveRulesFixture) {
 	hookPath := filepath.Join(f.remoteDir, "hooks", "pre-receive")
@@ -24,6 +55,27 @@ var _ = Describe("Archive cleanup rejecting remote", func() {
 
 	BeforeEach(func() {
 		ctx = context.Background()
+	})
+
+	It("Archive returns an error for a non-rejection push failure", func() {
+		f := newArchiveRulesFixture(ctx)
+		content := f.writePage("done", "status: completed\ncompleted_date: 2026-12-15\n")
+		f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
+		f.push(ctx)
+
+		runner := &archiveFailingPushRunner{inner: ops.NewExecArchiveGitRunner()}
+		operation := ops.NewArchiveCleanupOperation(f.clock, runner)
+		_, err := operation.Execute(ctx, f.options())
+		Expect(err).NotTo(BeNil())
+		Expect(err.Error()).To(ContainSubstring("Authentication failed"))
+		Expect(err.Error()).To(ContainSubstring("https://example.com/repo.git"))
+		Expect(err.Error()).NotTo(ContainSubstring("user:secret"))
+
+		paths := archiveRemotePaths(ctx, f.remoteDir)
+		Expect(paths).To(ContainElement("25 Tasks/done.md"))
+		blob, ok := archiveRemoteBlob(ctx, f.remoteDir, "25 Tasks/done.md")
+		Expect(ok).To(BeTrue())
+		Expect(blob).To(Equal(content))
 	})
 
 	It("Archive stops after the configured five-attempt limit and skips the page", func() {

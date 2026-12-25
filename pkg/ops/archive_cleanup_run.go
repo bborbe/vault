@@ -230,9 +230,9 @@ func (o *archiveCleanupOperation) archiveHandlePushFailure(
 	if ctx.Err() != nil {
 		return true, errors.Wrap(ctx, ctx.Err(), "push archive commit")
 	}
-	if !archiveIsExitError(pushErr) {
+	if !archiveIsPushRejection(pushErr, stderr) {
 		return true, errors.Wrapf(
-			ctx, pushErr, "git push: %s", strings.TrimSpace(string(stderr)),
+			ctx, pushErr, "git push: %s", archiveSanitizeText(strings.TrimSpace(string(stderr))),
 		)
 	}
 	if attemptsUsed >= options.MaxAttempts {

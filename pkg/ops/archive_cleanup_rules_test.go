@@ -621,6 +621,56 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			Expect(result.Kept[0].Reason).To(ContainSubstring("Topic Ref"))
 			expectArchiveNotMoved(ctx, f, "done", content)
 		})
+
+		DescribeTable("Archive keeps a page named by an open referrer in list or scalar form",
+			func(kind, field, form string) {
+				f := newArchiveRulesFixture(ctx)
+				content := f.writePage("done", "status: completed\ncompleted_date: 2026-12-15\n")
+				var fieldBlock string
+				if form == "list" {
+					fieldBlock = field + ":\n  - \"[[done]]\"\n"
+				} else {
+					fieldBlock = field + ": \"[[done]]\"\n"
+				}
+				switch kind {
+				case "task":
+					f.writePage("open-ref", "status: next\n"+fieldBlock)
+				case "goal":
+					archiveWriteFile(
+						filepath.Join(f.checkoutDir, "24 Goals", "Ref.md"),
+						"---\nstatus: in_progress\n"+fieldBlock+"---\n# Ref\n",
+					)
+				case "topic":
+					archiveWriteFile(
+						filepath.Join(f.checkoutDir, "23 Topics", "Ref.md"),
+						"---\nstatus: in_progress\n"+fieldBlock+"---\n# Ref\n",
+					)
+				}
+				f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
+				f.push(ctx)
+
+				result, err := f.operation().Execute(ctx, f.options())
+				Expect(err).To(BeNil())
+				Expect(result.Moved).To(Equal(0))
+				Expect(result.Kept).To(HaveLen(1))
+				Expect(result.Kept[0].Name).To(Equal("done"))
+				Expect(result.Kept[0].Reason).To(ContainSubstring(field))
+				Expect(result.Kept[0].Reason).To(ContainSubstring("open " + kind))
+				expectArchiveNotMoved(ctx, f, "done", content)
+			},
+			Entry("task blocked_by list", "task", "blocked_by", "list"),
+			Entry("task blocked_by scalar", "task", "blocked_by", "scalar"),
+			Entry("task goals list", "task", "goals", "list"),
+			Entry("task goals scalar", "task", "goals", "scalar"),
+			Entry("goal blocked_by list", "goal", "blocked_by", "list"),
+			Entry("goal blocked_by scalar", "goal", "blocked_by", "scalar"),
+			Entry("goal goals list", "goal", "goals", "list"),
+			Entry("goal goals scalar", "goal", "goals", "scalar"),
+			Entry("topic blocked_by list", "topic", "blocked_by", "list"),
+			Entry("topic blocked_by scalar", "topic", "blocked_by", "scalar"),
+			Entry("topic goals list", "topic", "goals", "list"),
+			Entry("topic goals scalar", "topic", "goals", "scalar"),
+		)
 	})
 
 	Context("Archive history fallback", func() {

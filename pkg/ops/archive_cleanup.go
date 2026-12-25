@@ -7,6 +7,7 @@ package ops
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,8 +67,27 @@ func (r *execArchiveGitRunner) Run(
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
+	started := time.Now()
 	err := cmd.Run()
+	operation := ""
+	if len(args) > 0 {
+		operation = args[0]
+	}
+	slog.Info(
+		"archive git call",
+		"operation", operation,
+		"duration", time.Since(started),
+		"error", archiveSanitizeText(errorText(err)),
+	)
 	return stdout.Bytes(), stderr.Bytes(), err
+}
+
+// errorText renders err for logging with URL user info removed.
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 // ArchiveCleanupOptions configures one archive cleanup run.
@@ -232,6 +252,10 @@ func validateArchiveCleanupOptions(
 	if options.MaxAttempts < 1 {
 		return errors.Errorf(ctx, "--max-attempts must be at least 1")
 	}
+	if options.VaultName == "" || options.VaultName == "." || options.VaultName == ".." ||
+		strings.ContainsAny(options.VaultName, `/\`) {
+		return errors.Errorf(ctx, "vault name must be a plain name, got %q", options.VaultName)
+	}
 	if strings.TrimSpace(options.TasksDir) == "" {
 		return errors.Errorf(ctx, "tasks_dir must not be empty")
 	}
@@ -289,7 +313,11 @@ func (o *archiveCleanupOperation) resolveCacheCloneDir(
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, options.VaultName), nil
+	cloneDir, err := filepath.Abs(filepath.Join(base, options.VaultName))
+	if err != nil {
+		return "", errors.Wrap(ctx, err, "resolve cache clone directory")
+	}
+	return cloneDir, nil
 }
 
 // resolveCacheBase returns cacheRoot when non-empty, otherwise the default

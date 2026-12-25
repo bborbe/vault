@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -339,11 +340,27 @@ func (o *archiveCleanupOperation) archiveRecheckBatch(
 	return kept, protected, skipped, nil
 }
 
-// archiveIsExitError reports whether err is a non-zero command exit (a push
-// rejection) rather than a failure to start git.
-func archiveIsExitError(err error) bool {
+// archiveIsPushRejection reports whether a failed push is a real rejection
+// (non-fast-forward, fetch first, remote rejected) rather than another git
+// failure such as authentication or network errors. Only rejections are
+// retried; every other failure is returned as an error.
+func archiveIsPushRejection(err error, stderr []byte) bool {
 	var exitErr *exec.ExitError
-	return stderrors.As(err, &exitErr)
+	if !stderrors.As(err, &exitErr) {
+		return false
+	}
+	text := strings.ToLower(string(stderr))
+	return strings.Contains(text, "rejected") ||
+		strings.Contains(text, "non-fast-forward") ||
+		strings.Contains(text, "fetch first")
+}
+
+var archiveURLUserInfoPattern = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@`)
+
+// archiveSanitizeText removes URL user info so credentials never appear in
+// logs or returned errors.
+func archiveSanitizeText(raw string) string {
+	return archiveURLUserInfoPattern.ReplaceAllString(raw, "$1")
 }
 
 // archiveWaitRetry waits a growing random delay, honouring context cancellation.
