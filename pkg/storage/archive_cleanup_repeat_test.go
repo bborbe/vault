@@ -24,7 +24,7 @@ func archiveMovebackGit(ctx context.Context, dir string, args ...string) string 
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(
-		os.Environ(),
+		append(os.Environ(), archiveMovebackIsolationEnv()...),
 		"GIT_AUTHOR_NAME=Test",
 		"GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=Test",
@@ -35,11 +35,32 @@ func archiveMovebackGit(ctx context.Context, dir string, args ...string) string 
 	return strings.TrimSpace(string(out))
 }
 
+func archiveMovebackIsolationEnv() []string {
+	return []string{
+		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_COUNT=0",
+		"HOME=" + os.TempDir(),
+	}
+}
+
 var _ = Describe("Archive cleanup repeat idempotency", func() {
 	var ctx context.Context
 
 	BeforeEach(func() {
 		ctx = context.Background()
+		for _, kv := range archiveMovebackIsolationEnv() {
+			key, value, _ := strings.Cut(kv, "=")
+			prev, had := os.LookupEnv(key)
+			Expect(os.Setenv(key, value)).To(Succeed())
+			DeferCleanup(func() {
+				if had {
+					_ = os.Setenv(key, prev)
+				} else {
+					_ = os.Unsetenv(key)
+				}
+			})
+		}
 	})
 
 	It("Archive cleanup twice leaves the page archived after the second run", func() {
@@ -91,12 +112,17 @@ var _ = Describe("Archive cleanup repeat idempotency", func() {
 		op := ops.NewArchiveCleanupOperation(clock, ops.NewExecArchiveGitRunner())
 
 		first, err := op.Execute(ctx, options)
-		Expect(err).To(BeNil())
+		Expect(err).To(Succeed())
 		Expect(first.Moved).To(Equal(1))
+		Expect(first.Pushes).To(Equal(1))
+		Expect(first.Attempts).To(Equal(1))
 
 		second, err := op.Execute(ctx, options)
-		Expect(err).To(BeNil())
+		Expect(err).To(Succeed())
 		Expect(second.Moved).To(Equal(0))
+		Expect(second.Pushes).To(Equal(0))
+		Expect(second.Attempts).To(Equal(0))
+		Expect(second.Skipped).To(BeEmpty())
 
 		paths := strings.Split(
 			archiveMovebackGit(ctx, remoteDir, "ls-tree", "-r", "--name-only", "HEAD"),

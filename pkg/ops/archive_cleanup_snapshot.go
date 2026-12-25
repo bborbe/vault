@@ -27,13 +27,14 @@ type archiveTreeEntry struct {
 
 // archiveSnapshot is the fetched head tree read without a working-tree checkout.
 type archiveSnapshot struct {
-	head        string
-	entries     map[string]archiveTreeEntry
-	tasksPrefix string
-	goalPrefix  string
-	taskPaths   []string
-	goalByPath  map[string]archiveTreeEntry
-	goalByBase  map[string]archiveTreeEntry
+	head              string
+	entries           map[string]archiveTreeEntry
+	tasksPrefix       string
+	goalPrefix        string
+	taskPaths         []string
+	goalByPath        map[string]archiveTreeEntry
+	goalByBase        map[string]archiveTreeEntry
+	goalBaseAmbiguous map[string]bool
 }
 
 // readSnapshot reads the fetched head tree once and indexes task pages and goals.
@@ -59,12 +60,13 @@ func (o *archiveCleanupOperation) readSnapshot(
 		return nil, err
 	}
 	snapshot := &archiveSnapshot{
-		head:        head,
-		entries:     entries,
-		tasksPrefix: archiveDirPrefix(tasksDir),
-		goalPrefix:  archiveDirPrefix(goalsDir),
-		goalByPath:  make(map[string]archiveTreeEntry),
-		goalByBase:  make(map[string]archiveTreeEntry),
+		head:              head,
+		entries:           entries,
+		tasksPrefix:       archiveDirPrefix(tasksDir),
+		goalPrefix:        archiveDirPrefix(goalsDir),
+		goalByPath:        make(map[string]archiveTreeEntry),
+		goalByBase:        make(map[string]archiveTreeEntry),
+		goalBaseAmbiguous: make(map[string]bool),
 	}
 	snapshot.indexTasks()
 	snapshot.indexGoals()
@@ -105,27 +107,52 @@ func (s *archiveSnapshot) indexGoals() {
 		entry := s.entries[goalPath]
 		s.goalByPath[goalPath] = entry
 		base := path.Base(goalPath)
-		if _, exists := s.goalByBase[base]; !exists {
-			s.goalByBase[base] = entry
+		if s.goalBaseAmbiguous[base] {
+			continue
 		}
+		if _, exists := s.goalByBase[base]; exists {
+			delete(s.goalByBase, base)
+			s.goalBaseAmbiguous[base] = true
+			continue
+		}
+		s.goalByBase[base] = entry
 	}
 }
 
+// archiveGoalResolution is the outcome of resolving a goal name against the
+// snapshot.
+type archiveGoalResolution int
+
+const (
+	// archiveGoalMissing means no goal page carries the name.
+	archiveGoalMissing archiveGoalResolution = iota
+	// archiveGoalFound means exactly one goal page carries the name.
+	archiveGoalFound
+	// archiveGoalAmbiguous means more than one goal page carries the name.
+	archiveGoalAmbiguous
+)
+
 // resolveGoalPath resolves a normalised goal name to a goal page path in the
 // snapshot. It first checks the exact `<goalsDir>/<name>.md` path, then any
-// path under `<goalsDir>/` whose base filename is `<name>.md`.
-func (s *archiveSnapshot) resolveGoalPath(name string) (string, bool) {
+// path under `<goalsDir>/` whose base filename is `<name>.md`. Two goal pages
+// with the same base name are ambiguous and resolve to nothing, so a task is
+// never archived against the wrong goal.
+func (s *archiveSnapshot) resolveGoalPath(name string) (string, archiveGoalResolution) {
 	if name == "" {
-		return "", false
+		return "", archiveGoalMissing
 	}
 	exact := s.goalPrefix + name + ".md"
 	if entry, ok := s.goalByPath[exact]; ok {
-		return entry.Path, true
+		return entry.Path, archiveGoalFound
 	}
-	if entry, ok := s.goalByBase[name+".md"]; ok {
-		return entry.Path, true
+	base := name + ".md"
+	if s.goalBaseAmbiguous[base] {
+		return "", archiveGoalAmbiguous
 	}
-	return "", false
+	if entry, ok := s.goalByBase[base]; ok {
+		return entry.Path, archiveGoalFound
+	}
+	return "", archiveGoalMissing
 }
 
 // applyMoves updates the in-memory snapshot tree after a successful push so
@@ -225,12 +252,19 @@ func parseArchiveCatFileBatch(
 		if parseErr != nil {
 			return nil, errors.Wrapf(ctx, parseErr, "parse cat-file size %q", fields[2])
 		}
+		if size < 0 {
+			return nil, errors.Errorf(ctx, "malformed cat-file header: negative size %q", header)
+		}
 		content := make([]byte, size)
 		if _, readErr := io.ReadFull(reader, content); readErr != nil {
 			return nil, errors.Wrapf(ctx, readErr, "read cat-file content for %s", sha)
 		}
-		if _, readErr := reader.ReadByte(); readErr != nil {
+		terminator, readErr := reader.ReadByte()
+		if readErr != nil {
 			return nil, errors.Wrapf(ctx, readErr, "read cat-file terminator for %s", sha)
+		}
+		if terminator != '\n' {
+			return nil, errors.Errorf(ctx, "malformed cat-file terminator for %s: %q", sha, terminator)
 		}
 		result[sha] = content
 	}

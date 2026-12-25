@@ -26,7 +26,7 @@ var _ = Describe("Archive cleanup rejecting remote", func() {
 		ctx = context.Background()
 	})
 
-	It("Archive stops after the default attempt limit and skips the page", func() {
+	It("Archive stops after the configured five-attempt limit and skips the page", func() {
 		f := newArchiveRulesFixture(ctx)
 		f.writePage("done", "status: completed\ncompleted_date: 2026-12-15\n")
 		f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
@@ -49,7 +49,7 @@ var _ = Describe("Archive cleanup rejecting remote", func() {
 		}
 	})
 
-	It("Archive stops after a configured attempt limit and skips the page", func() {
+	It("Archive stops after a configured two-attempt limit and skips the page", func() {
 		f := newArchiveRulesFixture(ctx)
 		f.writePage("done", "status: completed\ncompleted_date: 2026-12-15\n")
 		f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
@@ -72,6 +72,15 @@ var _ = Describe("Archive cleanup rejecting remote", func() {
 		for _, entryPath := range paths {
 			Expect(entryPath).NotTo(HavePrefix("25 Tasks/archive/"))
 		}
+	})
+
+})
+
+var _ = Describe("Archive cleanup clean remote", func() {
+	var ctx context.Context
+
+	BeforeEach(func() {
+		ctx = context.Background()
 	})
 
 	It("Archive run with no failed pushes returns no error", func() {

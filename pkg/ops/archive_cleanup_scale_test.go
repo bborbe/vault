@@ -25,6 +25,7 @@ import (
 func archiveFastImport(ctx context.Context, dir string, stream string) {
 	cmd := exec.CommandContext(ctx, "git", "fast-import", "--quiet")
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), archiveGitIsolationEnv()...)
 	cmd.Stdin = strings.NewReader(stream)
 	out, err := cmd.CombinedOutput()
 	Expect(err).To(BeNil(), "git fast-import: %s", string(out))
@@ -116,13 +117,13 @@ var _ = Describe("Archive cleanup scale fixture", func() {
 		elapsed := time.Since(started)
 		Expect(runErr).To(BeNil())
 		Expect(result.Moved).To(Equal(1000))
-		Expect(result.Pushes).To(BeNumerically("<=", 5))
-		Expect(result.Pushes).To(BeNumerically(">=", 5))
+		Expect(result.Pushes).To(Equal(5))
+		Expect(result.ElapsedSeconds).To(Equal(0.0))
 
 		newHead := archiveRunGit(ctx, remoteDir, "rev-parse", "refs/heads/main")
 		commitOutput := archiveRunGit(ctx, remoteDir, "rev-list", seedHead+".."+newHead)
 		commits := strings.Split(strings.TrimSpace(commitOutput), "\n")
-		Expect(len(commits)).To(BeNumerically(">=", 5))
+		Expect(len(commits)).To(Equal(5))
 		for _, commit := range commits {
 			renames := archiveCountRenames(ctx, remoteDir, commit)
 			GinkgoWriter.Printf("Archive scale commit %s renames=%d\n", commit, renames)
@@ -152,13 +153,12 @@ var _ = Describe("Archive cleanup scale fixture", func() {
 		Expect(logCalls).To(Equal(1))
 
 		line := fmt.Sprintf(
-			"moved=%d pushes=%d attempts=%d elapsed=%.1fs",
+			"moved=%d pushes=%d attempts=%d",
 			result.Moved,
 			result.Pushes,
 			result.Attempts,
-			result.ElapsedSeconds,
 		)
 		GinkgoWriter.Printf("Archive scale summary: %s (wall=%s)\n", line, elapsed)
-		Expect(line).To(MatchRegexp(`^moved=1000 pushes=\d+ attempts=\d+ elapsed=\d+\.\ds$`))
+		Expect(line).To(MatchRegexp(`^moved=1000 pushes=5 attempts=5$`))
 	})
 })

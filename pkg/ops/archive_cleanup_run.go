@@ -78,13 +78,14 @@ func (o *archiveCleanupOperation) archiveProcessBatch(
 	remaining := batch
 	attemptsUsed := 0
 	for {
-		rechecked, kept, err := o.archiveRecheckPages(
+		rechecked, kept, skipped, err := o.archiveRecheckPages(
 			ctx, cloneDir, snapshot, remaining, options, now, needFullRecheck,
 		)
 		if err != nil {
 			return snapshot, needFullRecheck, err
 		}
 		result.Kept = appendArchiveKept(result.Kept, kept)
+		result.Skipped = appendArchiveKept(result.Skipped, skipped)
 		remaining = rechecked
 		if len(remaining) == 0 {
 			return snapshot, needFullRecheck, nil
@@ -138,7 +139,7 @@ func (o *archiveCleanupOperation) archiveRecheckPages(
 	options ArchiveCleanupOptions,
 	now time.Time,
 	needFullRecheck bool,
-) ([]archiveEligiblePage, []ArchiveSkipped, error) {
+) ([]archiveEligiblePage, []ArchiveSkipped, []ArchiveSkipped, error) {
 	if needFullRecheck {
 		return o.evaluateEligible(
 			ctx, cloneDir, snapshot, archivePagePaths(remaining), options, now,

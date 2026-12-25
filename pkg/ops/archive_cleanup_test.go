@@ -10,6 +10,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+
+	libtimetest "github.com/bborbe/time/test"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -18,6 +21,25 @@ import (
 
 	"github.com/bborbe/vault/pkg/ops"
 )
+
+type archiveSequenceClock struct {
+	times []libtime.DateTime
+	index int
+}
+
+func (c *archiveSequenceClock) Now() libtime.DateTime {
+	if c.index >= len(c.times) {
+		return c.times[len(c.times)-1]
+	}
+	now := c.times[c.index]
+	c.index++
+	return now
+}
+
+func (c *archiveSequenceClock) SetNow(t libtime.DateTime) {
+	c.times = []libtime.DateTime{t}
+	c.index = 0
+}
 
 type archiveGitCall struct {
 	dir   string
@@ -47,14 +69,45 @@ func (r *recordingArchiveGitRunner) Run(
 		env:   copiedEnv,
 		stdin: copiedStdin,
 	})
-	return r.inner.Run(ctx, dir, env, stdin, args...)
+	isolated := append(append([]string(nil), env...), archiveGitIsolationEnv()...)
+	return r.inner.Run(ctx, dir, isolated, stdin, args...)
+}
+
+var (
+	archiveTestHomeOnce sync.Once
+	archiveTestHomeDir  string
+)
+
+// archiveTestHome returns one temporary HOME for the whole test binary so git
+// never reads the developer's ~/.gitconfig or global hooks.
+func archiveTestHome() string {
+	archiveTestHomeOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "vault-archive-test-home-*")
+		if err != nil {
+			panic(err)
+		}
+		archiveTestHomeDir = dir
+	})
+	return archiveTestHomeDir
+}
+
+// archiveGitIsolationEnv pins git configuration to empty system/global files
+// and a temporary HOME, so host settings (hooks, signing, rename detection)
+// cannot change test results.
+func archiveGitIsolationEnv() []string {
+	return []string{
+		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_COUNT=0",
+		"HOME=" + archiveTestHome(),
+	}
 }
 
 func archiveRunGit(ctx context.Context, dir string, args ...string) string {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(
-		os.Environ(),
+		append(os.Environ(), archiveGitIsolationEnv()...),
 		"GIT_AUTHOR_NAME=Test",
 		"GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=Test",
@@ -183,6 +236,23 @@ var _ = Describe("Archive cleanup operation", func() {
 		})
 	})
 
+	Context("Archive elapsed on injected clock", func() {
+		It("Archive elapsed is the delta between the two clock reads", func() {
+			clock := &archiveSequenceClock{times: []libtime.DateTime{
+				libtimetest.ParseDateTime("2026-12-23T12:00:00Z"),
+				libtimetest.ParseDateTime("2026-12-23T12:00:03.5Z"),
+			}}
+			op = ops.NewArchiveCleanupOperation(clock, runner)
+			options := archiveOptions(fixture)
+			options.DryRun = true
+
+			result, err := op.Execute(ctx, options)
+			Expect(err).To(BeNil())
+			Expect(result.ElapsedSeconds).To(Equal(3.5))
+			Expect(clock.index).To(Equal(2))
+		})
+	})
+
 	Context("Archive option validation", func() {
 		It("Archive rejects after_days zero", func() {
 			options := archiveOptions(fixture)
@@ -208,6 +278,15 @@ var _ = Describe("Archive cleanup operation", func() {
 			_, err := op.Execute(ctx, options)
 			Expect(err).NotTo(BeNil())
 			Expect(err.Error()).To(ContainSubstring("max-pages-per-run"))
+			Expect(runner.calls).To(BeEmpty())
+		})
+
+		It("Archive rejects an empty tasks dir", func() {
+			options := archiveOptions(fixture)
+			options.TasksDir = "  "
+			_, err := op.Execute(ctx, options)
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("tasks_dir"))
 			Expect(runner.calls).To(BeEmpty())
 		})
 

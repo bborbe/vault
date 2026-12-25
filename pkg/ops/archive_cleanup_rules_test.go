@@ -70,7 +70,7 @@ func archiveRunGitEnv(ctx context.Context, dir string, env []string, args ...str
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(
-		os.Environ(),
+		append(os.Environ(), archiveGitIsolationEnv()...),
 		"GIT_AUTHOR_NAME=Test",
 		"GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=Test",
@@ -151,6 +151,7 @@ func archiveRemotePaths(ctx context.Context, remoteDir string) []string {
 func archiveRemoteBlob(ctx context.Context, remoteDir, relPath string) ([]byte, bool) {
 	cmd := exec.CommandContext(ctx, "git", "cat-file", "blob", "HEAD:"+relPath)
 	cmd.Dir = remoteDir
+	cmd.Env = append(os.Environ(), archiveGitIsolationEnv()...)
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, false
@@ -404,6 +405,32 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			Expect(err).To(BeNil())
 			Expect(result.Moved).To(Equal(1))
 			expectArchiveMoved(ctx, f, "locked-past", content, "2026/12/15")
+		})
+
+		It("Archive keeps a page live when two goal pages share its goal name", func() {
+			f := newArchiveRulesFixture(ctx)
+			archiveWriteFile(
+				filepath.Join(f.checkoutDir, "24 Goals", "2026", "Q1", "Shared.md"),
+				"---\nstatus: completed\n---\n# Shared\n",
+			)
+			archiveWriteFile(
+				filepath.Join(f.checkoutDir, "24 Goals", "2026", "Q2", "Shared.md"),
+				"---\nstatus: next\n---\n# Shared\n",
+			)
+			content := f.writePage(
+				"ambiguous-goal",
+				"status: completed\ncompleted_date: 2026-12-15\ngoals:\n  - \"[[Shared]]\"\n",
+			)
+			f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
+			f.push(ctx)
+
+			result, err := f.operation().Execute(ctx, f.options())
+			Expect(err).To(BeNil())
+			Expect(result.Moved).To(Equal(0))
+			Expect(result.Skipped).To(HaveLen(1))
+			Expect(result.Skipped[0].Name).To(Equal("ambiguous-goal"))
+			Expect(result.Skipped[0].Reason).To(ContainSubstring("ambiguous goal link"))
+			expectArchiveNotMoved(ctx, f, "ambiguous-goal", content)
 		})
 
 		It("Archive leaves recurring page 30 days old", func() {

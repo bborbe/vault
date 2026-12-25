@@ -41,6 +41,11 @@ func NewExecArchiveGitRunner() ArchiveGitRunner {
 type execArchiveGitRunner struct{}
 
 // Run executes git with the literal argv in args. It never invokes a shell.
+// The command inherits os.Environ() so git can use the machine's credentials
+// and remote settings (PATH, SSH_AUTH_SOCK, credential helpers, URL insteadOf
+// rewrites, proxy config) — the cleanup must reach the real vault remote. It
+// overrides core.hooksPath and commit.gpgsign off so machine-local hooks and
+// signing cannot alter or block a cleanup run.
 func (r *execArchiveGitRunner) Run(
 	ctx context.Context,
 	dir string,
@@ -48,7 +53,11 @@ func (r *execArchiveGitRunner) Run(
 	stdin []byte,
 	args ...string,
 ) ([]byte, []byte, error) {
-	cmd := exec.CommandContext(ctx, "git", args...) //#nosec G204 -- literal argv, never a shell
+	gitArgs := append(
+		[]string{"-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"},
+		args...,
+	)
+	cmd := exec.CommandContext(ctx, "git", gitArgs...) //#nosec G204 -- literal argv, never a shell
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
 	if stdin != nil {
@@ -165,7 +174,9 @@ func (o *archiveCleanupOperation) Execute(
 	if err != nil {
 		return ArchiveCleanupResult{}, err
 	}
-	eligible, kept, err := o.evaluateEligible(ctx, cloneDir, snapshot, nil, options, now)
+	eligible, kept, skipped, err := o.evaluateEligible(
+		ctx, cloneDir, snapshot, nil, options, now,
+	)
 	if err != nil {
 		return ArchiveCleanupResult{}, err
 	}
@@ -177,6 +188,7 @@ func (o *archiveCleanupOperation) Execute(
 		Enabled: true,
 		DryRun:  options.DryRun,
 		Kept:    kept,
+		Skipped: skipped,
 	}
 	if options.DryRun {
 		moves, buildErr := o.archiveBuildMoves(ctx, options.TasksDir, eligible)
@@ -184,7 +196,7 @@ func (o *archiveCleanupOperation) Execute(
 			return ArchiveCleanupResult{}, buildErr
 		}
 		result.Moves = moves
-		result.ElapsedSeconds = time.Since(started).Seconds()
+		result.ElapsedSeconds = o.elapsedSeconds(started)
 		return result, nil
 	}
 	if err := o.archiveProcessBatches(
@@ -192,8 +204,14 @@ func (o *archiveCleanupOperation) Execute(
 	); err != nil {
 		return ArchiveCleanupResult{}, err
 	}
-	result.ElapsedSeconds = time.Since(started).Seconds()
+	result.ElapsedSeconds = o.elapsedSeconds(started)
 	return result, nil
+}
+
+// elapsedSeconds measures the run duration on the injected clock, so the
+// result is deterministic in tests and never mixes wall time with clock time.
+func (o *archiveCleanupOperation) elapsedSeconds(started time.Time) float64 {
+	return o.currentDateTime.Now().Time().Sub(started).Seconds()
 }
 
 // validateArchiveCleanupOptions rejects invalid option values before any git
@@ -213,6 +231,9 @@ func validateArchiveCleanupOptions(
 	}
 	if options.MaxAttempts < 1 {
 		return errors.Errorf(ctx, "--max-attempts must be at least 1")
+	}
+	if strings.TrimSpace(options.TasksDir) == "" {
+		return errors.Errorf(ctx, "tasks_dir must not be empty")
 	}
 	return nil
 }

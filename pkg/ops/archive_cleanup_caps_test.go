@@ -94,8 +94,7 @@ var _ = Describe("Archive cleanup batch caps", func() {
 		result, err := f.operation().Execute(ctx, f.options())
 		Expect(err).To(BeNil())
 		Expect(result.Moved).To(Equal(1000))
-		Expect(result.Pushes).To(BeNumerically("<=", 5))
-		Expect(result.Pushes).To(BeNumerically(">=", 5))
+		Expect(result.Pushes).To(Equal(5))
 
 		newHead := archiveRemoteHead(ctx, f.remoteDir)
 		Expect(archiveRemoteCommitCount(ctx, f.remoteDir)).To(
@@ -105,7 +104,7 @@ var _ = Describe("Archive cleanup batch caps", func() {
 			ctx, f.remoteDir, nil, "rev-list", oldHead+".."+newHead,
 		)
 		commits := strings.Split(strings.TrimSpace(commitOutput), "\n")
-		Expect(len(commits)).To(BeNumerically(">=", 5))
+		Expect(len(commits)).To(Equal(5))
 		for _, commit := range commits {
 			renames := archiveCountRenames(ctx, f.remoteDir, commit)
 			GinkgoWriter.Printf("Archive commit %s renames=%d\n", commit, renames)
