@@ -102,7 +102,7 @@ func (u *updateOperation) Execute(
 		}
 	}
 
-	if err := u.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := u.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return MutationResult{
 			Success: false,
 			Error:   err.Error(),

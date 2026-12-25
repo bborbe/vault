@@ -143,7 +143,7 @@ func (o *taskApproveOperation) Execute(
 	// re-approval is still recorded — its instant goes into reapproved_at —
 	// while the approval record itself is left untouched.
 	if hasApprovalRecord(task) {
-		return o.advanceApprovedTask(ctx, task, taskName, now, vaultName)
+		return o.advanceApprovedTask(ctx, vaultPath, task, taskName, now, vaultName)
 	}
 
 	// Resolve the owner after every guard and before any mutation. Refusing here
@@ -167,17 +167,18 @@ func (o *taskApproveOperation) Execute(
 		task.SetAssignee(owner)
 	}
 
-	return o.write(ctx, task, vaultName)
+	return o.write(ctx, vaultPath, task, vaultName)
 }
 
 // write persists the task and returns the success result, so the approval
 // write and the already-approved repair share exactly one write path.
 func (o *taskApproveOperation) write(
 	ctx context.Context,
+	vaultPath string,
 	task *domain.Task,
 	vaultName string,
 ) (MutationResult, error) {
-	if err := o.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := o.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return MutationResult{
 			Success: false,
 			Error:   err.Error(),
@@ -230,6 +231,7 @@ func hasApprovalRecord(task *domain.Task) bool {
 // it is, invents no missing key, and resolves no owner.
 func (o *taskApproveOperation) advanceApprovedTask(
 	ctx context.Context,
+	vaultPath string,
 	task *domain.Task,
 	taskName string,
 	now libtime.DateTime,
@@ -257,7 +259,7 @@ func (o *taskApproveOperation) advanceApprovedTask(
 	// write. A first approval never writes this key, so a row that carries it
 	// was re-approved and the value is when.
 	task.Set("reapproved_at", now.Time())
-	return o.write(ctx, task, vaultName)
+	return o.write(ctx, vaultPath, task, vaultName)
 }
 
 // resolveOwner fixes the task's owner by the precedence the approval contract

@@ -52,7 +52,7 @@ func DefaultConfig() *Config {
 
 //counterfeiter:generate -o ../../mocks/task-storage.go --fake-name TaskStorage . TaskStorage
 type TaskStorage interface {
-	WriteTask(ctx context.Context, task *domain.Task) error
+	WriteTask(ctx context.Context, vaultPath string, task *domain.Task) error
 	FindTaskByName(ctx context.Context, vaultPath string, name string) (*domain.Task, error)
 	// ListTasks returns every task in the vault's configured tasks_dir. An
 	// unreadable task file is skipped (logged at debug level) so a listing still

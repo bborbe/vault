@@ -59,6 +59,11 @@ var _ = Describe("pageStorage.ListArchivedPages Archive behavior", func() {
 			Expect(pages).To(HaveLen(2))
 			names := []string{pages[0].Name, pages[1].Name}
 			Expect(names).To(ConsistOf("Archived A", "Archived B"))
+			paths := []string{pages[0].FilePath, pages[1].FilePath}
+			Expect(paths).To(ConsistOf(
+				filepath.Join(dir, "Archived A.md"),
+				filepath.Join(dir, "Archived B.md"),
+			))
 		})
 	})
 
@@ -90,6 +95,27 @@ var _ = Describe("pageStorage.ListArchivedPages Archive behavior", func() {
 			Expect(pages[0].Name).To(Equal("Archived Healthy"))
 			Expect(logBuf.String()).To(ContainSubstring("skipping unreadable page"))
 			Expect(logBuf.String()).To(ContainSubstring("Archived Broken.md"))
+		})
+	})
+
+	Context("Archive unreadable subdirectory", func() {
+		It("Archive returns an error when an archive subdirectory cannot be read", func() {
+			if os.Geteuid() == 0 {
+				Skip("root ignores directory permissions")
+			}
+			dir := filepath.Join(vaultPath, "Tasks", "archive", "2026", "12", "15")
+			Expect(os.MkdirAll(dir, 0o750)).To(Succeed())
+			Expect(os.WriteFile(
+				filepath.Join(dir, "Archived.md"),
+				[]byte("---\nstatus: completed\n---\n# Archived\n"),
+				0o600,
+			)).To(Succeed())
+			Expect(os.Chmod(dir, 0o000)).To(Succeed())
+			DeferCleanup(func() { _ = os.Chmod(dir, 0o750) })
+
+			_, err := store.ListArchivedPages(ctx, vaultPath, "Tasks")
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("walk archive directory"))
 		})
 	})
 

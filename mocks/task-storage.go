@@ -69,11 +69,12 @@ type TaskStorage struct {
 		result2 []string
 		result3 error
 	}
-	WriteTaskStub        func(context.Context, *domain.Task) error
+	WriteTaskStub        func(context.Context, string, *domain.Task) error
 	writeTaskMutex       sync.RWMutex
 	writeTaskArgsForCall []struct {
 		arg1 context.Context
-		arg2 *domain.Task
+		arg2 string
+		arg3 *domain.Task
 	}
 	writeTaskReturns struct {
 		result1 error
@@ -349,19 +350,20 @@ func (fake *TaskStorage) ListTasksTolerantReturnsOnCall(i int, result1 []*domain
 	}{result1, result2, result3}
 }
 
-func (fake *TaskStorage) WriteTask(arg1 context.Context, arg2 *domain.Task) error {
+func (fake *TaskStorage) WriteTask(arg1 context.Context, arg2 string, arg3 *domain.Task) error {
 	fake.writeTaskMutex.Lock()
 	ret, specificReturn := fake.writeTaskReturnsOnCall[len(fake.writeTaskArgsForCall)]
 	fake.writeTaskArgsForCall = append(fake.writeTaskArgsForCall, struct {
 		arg1 context.Context
-		arg2 *domain.Task
-	}{arg1, arg2})
+		arg2 string
+		arg3 *domain.Task
+	}{arg1, arg2, arg3})
 	stub := fake.WriteTaskStub
 	fakeReturns := fake.writeTaskReturns
-	fake.recordInvocation("WriteTask", []interface{}{arg1, arg2})
+	fake.recordInvocation("WriteTask", []interface{}{arg1, arg2, arg3})
 	fake.writeTaskMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1, arg2, arg3)
 	}
 	if specificReturn {
 		return ret.result1
@@ -375,17 +377,17 @@ func (fake *TaskStorage) WriteTaskCallCount() int {
 	return len(fake.writeTaskArgsForCall)
 }
 
-func (fake *TaskStorage) WriteTaskCalls(stub func(context.Context, *domain.Task) error) {
+func (fake *TaskStorage) WriteTaskCalls(stub func(context.Context, string, *domain.Task) error) {
 	fake.writeTaskMutex.Lock()
 	defer fake.writeTaskMutex.Unlock()
 	fake.WriteTaskStub = stub
 }
 
-func (fake *TaskStorage) WriteTaskArgsForCall(i int) (context.Context, *domain.Task) {
+func (fake *TaskStorage) WriteTaskArgsForCall(i int) (context.Context, string, *domain.Task) {
 	fake.writeTaskMutex.RLock()
 	defer fake.writeTaskMutex.RUnlock()
 	argsForCall := fake.writeTaskArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *TaskStorage) WriteTaskReturns(result1 error) {

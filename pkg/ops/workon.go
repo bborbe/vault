@@ -125,7 +125,7 @@ func (w *workOnOperation) Execute(
 		warnings = append(warnings, w)
 	}
 
-	if err := w.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := w.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return MutationResult{
 			Success: false,
 			Error:   err.Error(),
@@ -531,7 +531,7 @@ func persistSessionAndMetrics(
 		SessionID: sessionID,
 		StartedAt: startedAt,
 	})
-	if err := taskStorage.WriteTask(ctx, refreshed); err != nil {
+	if err := taskStorage.WriteTask(ctx, vaultPath, refreshed); err != nil {
 		return "", errors.Wrap(ctx, err, "save session id to task")
 	}
 	return sessionID, nil
@@ -559,7 +559,7 @@ func (w *workOnOperation) clearSessionAndMetrics(
 		}
 	}
 	refreshed.Set("metrics_sessions", kept)
-	if err := w.taskStorage.WriteTask(ctx, refreshed); err != nil {
+	if err := w.taskStorage.WriteTask(ctx, vaultPath, refreshed); err != nil {
 		return errors.Wrap(ctx, err, "clear session id after spawn failure")
 	}
 	return nil

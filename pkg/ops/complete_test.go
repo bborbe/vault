@@ -113,13 +113,15 @@ var _ = Describe("CompleteOperation", func() {
 
 		It("marks task as done", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 
 		It("calls WriteTask with updated task", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			actualCtx, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			actualCtx, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(actualCtx).To(Equal(ctx))
 			Expect(writtenTask.Name).To(Equal(taskName))
 		})
@@ -342,7 +344,8 @@ var _ = Describe("CompleteOperation", func() {
 
 		It("clears running when the task completes", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Running()).To(BeFalse())
 			Expect(writtenTask.Get("running")).To(BeNil())
 		})
@@ -472,7 +475,8 @@ var _ = Describe("CompleteOperation", func() {
 		})
 
 		It("persists status completed without close-out fields", func() {
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 			Expect(writtenTask.GetString("aborted_reason")).To(Equal(""))
 			Expect(writtenTask.GetString("gate_successor")).To(Equal(""))
@@ -501,7 +505,8 @@ var _ = Describe("CompleteOperation", func() {
 
 		It("persists reason and successor with the status", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.GetString("aborted_reason")).To(Equal("gate moved to X"))
 			Expect(writtenTask.GetString("gate_successor")).To(Equal("none"))
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
@@ -804,7 +809,8 @@ recurring: daily
 
 		It("resets checkboxes in content", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(string(writtenTask.Content)).To(ContainSubstring("- [ ] Item 1"))
 			Expect(string(writtenTask.Content)).To(ContainSubstring("- [ ] Item 2"))
 			Expect(string(writtenTask.Content)).NotTo(ContainSubstring("- [x]"))
@@ -812,31 +818,36 @@ recurring: daily
 
 		It("clears claude_session_id after completion", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Get("claude_session_id")).To(BeNil())
 		})
 
 		It("sets last_completed to today", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.LastCompleted()).NotTo(BeEmpty())
 		})
 
 		It("bumps defer_date to tomorrow", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 		})
 
 		It("keeps status unchanged", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 
 		It("clears running so the next occurrence waits for its defer_date", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Running()).To(BeFalse())
 			Expect(writtenTask.Get("running")).To(BeNil())
 		})
@@ -860,13 +871,15 @@ recurring: weekly
 
 		It("bumps defer_date by 7 days", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 		})
 
 		It("keeps status unchanged", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 	})
@@ -889,13 +902,15 @@ recurring: monthly
 
 		It("bumps defer_date by 1 month", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 		})
 
 		It("keeps status unchanged", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 	})
@@ -918,7 +933,8 @@ recurring: weekdays
 
 		It("sets defer_date to a weekday", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 
 			// Verify defer_date is a weekday (Monday-Friday)
@@ -929,7 +945,8 @@ recurring: weekdays
 
 		It("sets defer_date after today", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 
 			now := libtimetest.ParseDateTime("2026-03-03T12:00:00Z").Time()
@@ -938,7 +955,8 @@ recurring: weekdays
 
 		It("keeps status unchanged", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 	})
@@ -961,7 +979,8 @@ recurring: 3d
 
 		It("bumps defer_date by 3 days", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 			now := libtimetest.ParseDateTime("2026-03-03T12:00:00Z").Time()
 			expected := libtime.ToDate(now.AddDate(0, 0, 3)).Time()
@@ -987,7 +1006,8 @@ recurring: quarterly
 
 		It("bumps defer_date by 3 months", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 			now := libtimetest.ParseDateTime("2026-03-03T12:00:00Z").Time()
 			expected := libtime.ToDate(now.AddDate(0, 3, 0)).Time()
@@ -1013,7 +1033,8 @@ recurring: 2w
 
 		It("bumps defer_date by 14 days", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 			now := libtimetest.ParseDateTime("2026-03-03T12:00:00Z").Time()
 			expected := libtime.ToDate(now.AddDate(0, 0, 14)).Time()
@@ -1039,7 +1060,8 @@ recurring: yearly
 
 		It("bumps defer_date by 1 year", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 			now := libtimetest.ParseDateTime("2026-03-03T12:00:00Z").Time()
 			expected := libtime.ToDate(now.AddDate(1, 0, 0)).Time()
@@ -1055,7 +1077,8 @@ recurring: yearly
 
 		It("marks task as done", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 	})
@@ -1068,7 +1091,8 @@ recurring: yearly
 
 		It("sets completed_date to a non-empty ISO 8601 datetime", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.CompletedDate()).NotTo(BeNil())
 			Expect(writtenTask.GetField("completed_date")).To(Equal("2026-03-03T12:00:00Z"))
 		})
@@ -1083,7 +1107,8 @@ recurring: yearly
 
 		It("sets phase to done", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 			Expect(writtenTask.Phase()).NotTo(BeNil())
 			Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhaseDone))
@@ -1104,7 +1129,8 @@ recurring: daily
 
 		It("does not set completed_date", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.CompletedDate()).To(BeNil())
 		})
 	})
@@ -1131,7 +1157,8 @@ recurring: daily
 
 		It("clears planned_date", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.PlannedDate()).To(BeNil())
 		})
 	})
@@ -1181,7 +1208,8 @@ status: todo
 		It("completes task normally", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 	})
@@ -1200,7 +1228,8 @@ Just a simple task with no subtasks.
 		It("completes task normally", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 	})
@@ -1221,7 +1250,8 @@ phase: planning
 
 		It("clears phase after complete", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Phase()).To(BeNil())
 		})
 	})
@@ -1241,7 +1271,8 @@ recurring: daily
 
 		It("phase remains nil after complete", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Phase()).To(BeNil())
 		})
 	})
@@ -1266,7 +1297,8 @@ recurring: daily
 		It("resets task without blocking", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			// Recurring tasks do not get marked as done
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			// Checkboxes should be reset
@@ -1440,7 +1472,8 @@ recurring: daily
 			func() {
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.MetricsCompletedAt()).NotTo(BeNil())
 				Expect(*writtenTask.MetricsCompletedAt()).To(Equal(
 					libtime.DateOrDateTime(
@@ -1468,7 +1501,8 @@ recurring: daily
 			func() {
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.MetricsCompletedAt()).NotTo(BeNil())
 				Expect(writtenTask.MetricsInteractionCount()).To(BeNil())
 				Expect(writtenTask.MetricsOperatorPromptCount()).To(BeNil())
@@ -1504,7 +1538,8 @@ recurring: daily
 		It("Recurring worked: archives one cycle and clears the accumulator", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			cycles := writtenTask.MetricsCycles()
 			Expect(cycles).To(HaveLen(1))
 			Expect(cycles[0].StartedAt).To(Equal(
@@ -1538,7 +1573,8 @@ recurring: daily
 		It("Recurring not worked: archives no cycle and leaves no accumulator keys", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.MetricsCycles()).To(BeNil())
 			Expect(writtenTask.Get("metrics_sessions")).To(BeNil())
 			Expect(writtenTask.Get("metrics_completed_at")).To(BeNil())
@@ -1563,7 +1599,8 @@ recurring: daily
 			Expect(err).To(BeNil())
 			Expect(result.Success).To(BeTrue())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(*writtenTask.MetricsInteractionCount()).To(Equal(0))
 		})
 	})
@@ -1638,7 +1675,8 @@ var _ = Describe("Closure gate: task completion reads its own criteria", func() 
 		It("completes the task and writes status completed", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, "/path/to/vault")
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 	})
@@ -1677,7 +1715,8 @@ var _ = Describe("Closure gate: task completion reads its own criteria", func() 
 			It("bypasses the refusal and completes", func() {
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, "/path/to/vault")
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 			})
 		})
@@ -1727,7 +1766,8 @@ var _ = Describe("Closure gate: task completion reads its own criteria", func() 
 		It("completes", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, "/path/to/vault")
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 	})
@@ -1783,7 +1823,8 @@ var _ = Describe("Closure gate: task completion reads its own criteria", func() 
 		It("contributes zero boxes and completes", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, "/path/to/vault")
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 	})

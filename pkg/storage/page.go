@@ -150,32 +150,60 @@ func (p *pageStorage) ListArchivedPages(
 		err error,
 	) error {
 		if err != nil {
-			return err
+			return archiveWalkCallbackError(ctx, err)
 		}
 		if err := contextError(ctx); err != nil {
 			return err
 		}
-		if entry.IsDir() || !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".md") {
-			return nil
-		}
-
-		fileName := strings.TrimSuffix(entry.Name(), ".md")
-		page, readErr := p.readPageFromPath(ctx, filePath, fileName, vaultPath)
+		page, readErr := p.archiveWalkPage(ctx, vaultPath, filePath, entry)
 		if readErr != nil {
 			// Warn and continue, with the same per-file cap as ListPages.
 			warnSkippedPage(filePath, readErr, skipped)
 			skipped++
 			return nil
 		}
-		pages = append(pages, page)
+		if page != nil {
+			pages = append(pages, page)
+		}
 		return nil
 	})
 	if walkErr != nil {
-		return handleArchiveWalkError(ctx, walkErr, pages)
+		if errors.Is(walkErr, context.Canceled) || errors.Is(walkErr, context.DeadlineExceeded) {
+			return pages, walkErr
+		}
+		return pages, errors.Wrap(ctx, walkErr, "walk archive directory")
 	}
 
 	warnSkippedPagesTotal(skipped)
 	return pages, nil
+}
+
+// archiveWalkCallbackError maps a WalkDir entry error: a cancelled context
+// wins, a page moved away between ReadDir and the walk is skipped, and any
+// other error is returned.
+func archiveWalkCallbackError(ctx context.Context, err error) error {
+	if ctxErr := contextError(ctx); ctxErr != nil {
+		return ctxErr
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// archiveWalkPage reads one walk entry when it is a regular .md page; non-page
+// entries return (nil, nil).
+func (p *pageStorage) archiveWalkPage(
+	ctx context.Context,
+	vaultPath string,
+	filePath string,
+	entry fs.DirEntry,
+) (*domain.Page, error) {
+	if entry.IsDir() || !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".md") {
+		return nil, nil
+	}
+	fileName := strings.TrimSuffix(entry.Name(), ".md")
+	return p.readPageFromPath(ctx, filePath, fileName, vaultPath)
 }
 
 // contextError returns a wrapped context error when ctx is done, else nil.
@@ -204,19 +232,6 @@ func warnSkippedPagesTotal(skipped int) {
 	if skipped >= maxUnreadablePageWarnings {
 		slog.Warn(fmt.Sprintf("skipping %d unreadable pages", skipped))
 	}
-}
-
-// handleArchiveWalkError maps a missing archive directory to an empty list and
-// returns any other walk error unchanged.
-func handleArchiveWalkError(
-	ctx context.Context,
-	walkErr error,
-	pages []*domain.Page,
-) ([]*domain.Page, error) {
-	if errors.Is(walkErr, fs.ErrNotExist) {
-		return []*domain.Page{}, nil
-	}
-	return pages, errors.Wrap(ctx, walkErr, "walk archive directory")
 }
 
 // isBarePageName reports whether name is usable as a page base name: non-empty,
