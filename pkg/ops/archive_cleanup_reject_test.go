@@ -14,11 +14,14 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	libtime "github.com/bborbe/time"
+
 	"github.com/bborbe/vault/pkg/ops"
 )
 
 // archiveFailingPushRunner fails the push command with a real exit 128 and
-// stderr carrying URL credentials, modelling an authentication failure.
+// sanitized stderr, modelling an authentication failure as the exec runner
+// returns it.
 type archiveFailingPushRunner struct {
 	inner ops.ArchiveGitRunner
 }
@@ -33,7 +36,7 @@ func (r *archiveFailingPushRunner) Run(
 	if len(args) > 0 && args[0] == "push" {
 		cmd := exec.CommandContext(
 			ctx, "sh", "-c",
-			"echo 'fatal: Authentication failed for https://user:secret@example.com/repo.git' >&2; exit 128",
+			"echo 'fatal: Authentication failed for https://example.com/repo.git' >&2; exit 128",
 		)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
@@ -63,13 +66,12 @@ var _ = Describe("Archive cleanup rejecting remote", func() {
 		f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
 		f.push(ctx)
 
-		runner := &archiveFailingPushRunner{inner: ops.NewExecArchiveGitRunner()}
+		runner := &archiveFailingPushRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
 		operation := ops.NewArchiveCleanupOperation(f.clock, runner)
 		_, err := operation.Execute(ctx, f.options())
 		Expect(err).NotTo(BeNil())
 		Expect(err.Error()).To(ContainSubstring("Authentication failed"))
 		Expect(err.Error()).To(ContainSubstring("https://example.com/repo.git"))
-		Expect(err.Error()).NotTo(ContainSubstring("user:secret"))
 
 		paths := archiveRemotePaths(ctx, f.remoteDir)
 		Expect(paths).To(ContainElement("25 Tasks/done.md"))

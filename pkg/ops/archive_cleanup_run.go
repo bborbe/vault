@@ -141,9 +141,14 @@ func (o *archiveCleanupOperation) archiveRecheckPages(
 	needFullRecheck bool,
 ) ([]archiveEligiblePage, []ArchiveSkipped, []ArchiveSkipped, error) {
 	if needFullRecheck {
-		return o.evaluateEligible(
+		eligible, kept, skipped, err := o.evaluateEligible(
 			ctx, cloneDir, snapshot, archivePagePaths(remaining), options, now,
 		)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		skipped = append(skipped, archiveUnaccountedSkipped(remaining, eligible, kept, skipped)...)
+		return eligible, kept, skipped, nil
 	}
 	return o.archiveRecheckBatch(ctx, cloneDir, snapshot, remaining, options, now)
 }
@@ -232,7 +237,7 @@ func (o *archiveCleanupOperation) archiveHandlePushFailure(
 	}
 	if !archiveIsPushRejection(pushErr, stderr) {
 		return true, errors.Wrapf(
-			ctx, pushErr, "git push: %s", archiveSanitizeText(strings.TrimSpace(string(stderr))),
+			ctx, pushErr, "git push: %s", strings.TrimSpace(string(stderr)),
 		)
 	}
 	if attemptsUsed >= options.MaxAttempts {

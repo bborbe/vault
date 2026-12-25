@@ -307,10 +307,16 @@ func (o *archiveCleanupOperation) archiveRecheckBatch(
 ) ([]archiveEligiblePage, []ArchiveSkipped, []ArchiveSkipped, error) {
 	kept := make([]archiveEligiblePage, 0, len(batch))
 	changedPaths := make([]string, 0)
+	changedPages := make([]archiveEligiblePage, 0)
+	var skipped []ArchiveSkipped
 	for _, page := range batch {
 		entry, ok := snapshot.entries[page.Path]
 		if !ok || entry.Type != "blob" ||
 			!isTopLevelTaskPath(snapshot.tasksPrefix, page.Path) {
+			skipped = append(skipped, ArchiveSkipped{
+				Name:   page.Name,
+				Reason: "page no longer present at its live path",
+			})
 			continue
 		}
 		if entry.SHA == page.BlobSHA && entry.Mode == page.Mode {
@@ -318,8 +324,9 @@ func (o *archiveCleanupOperation) archiveRecheckBatch(
 			continue
 		}
 		changedPaths = append(changedPaths, page.Path)
+		changedPages = append(changedPages, page)
 	}
-	var protected, skipped []ArchiveSkipped
+	var protected []ArchiveSkipped
 	if len(changedPaths) > 0 {
 		reevaluated, reevaluatedProtected, reevaluatedSkipped, err := o.evaluateEligible(
 			ctx, cloneDir, snapshot, changedPaths, options, now,
@@ -330,6 +337,9 @@ func (o *archiveCleanupOperation) archiveRecheckBatch(
 		kept = append(kept, reevaluated...)
 		protected = append(protected, reevaluatedProtected...)
 		skipped = append(skipped, reevaluatedSkipped...)
+		skipped = append(skipped, archiveUnaccountedSkipped(
+			changedPages, reevaluated, reevaluatedProtected, reevaluatedSkipped,
+		)...)
 	}
 	sort.Slice(kept, func(i, j int) bool {
 		if kept[i].Name != kept[j].Name {
@@ -338,6 +348,38 @@ func (o *archiveCleanupOperation) archiveRecheckBatch(
 		return kept[i].Path < kept[j].Path
 	})
 	return kept, protected, skipped, nil
+}
+
+// archiveUnaccountedSkipped names pages that were selected for the batch but
+// did not come back eligible, protected or already skipped after a re-check,
+// so no page ever disappears from the run report without a reason.
+func archiveUnaccountedSkipped(
+	pages []archiveEligiblePage,
+	eligible []archiveEligiblePage,
+	kept []ArchiveSkipped,
+	skipped []ArchiveSkipped,
+) []ArchiveSkipped {
+	accounted := make(map[string]struct{}, len(eligible)+len(kept)+len(skipped))
+	for _, page := range eligible {
+		accounted[page.Name] = struct{}{}
+	}
+	for _, entry := range kept {
+		accounted[entry.Name] = struct{}{}
+	}
+	for _, entry := range skipped {
+		accounted[entry.Name] = struct{}{}
+	}
+	missing := make([]ArchiveSkipped, 0)
+	for _, page := range pages {
+		if _, ok := accounted[page.Name]; ok {
+			continue
+		}
+		missing = append(missing, ArchiveSkipped{
+			Name:   page.Name,
+			Reason: "page no longer eligible after re-check",
+		})
+	}
+	return missing
 }
 
 // archiveIsPushRejection reports whether a failed push is a real rejection
@@ -355,12 +397,13 @@ func archiveIsPushRejection(err error, stderr []byte) bool {
 		strings.Contains(text, "fetch first")
 }
 
-var archiveURLUserInfoPattern = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@`)
+var archiveURLUserInfoPattern = regexp.MustCompile(`://[^ \t\r\n]*@`)
 
 // archiveSanitizeText removes URL user info so credentials never appear in
-// logs or returned errors.
+// logs or returned errors: everything between "://" and the last "@" before
+// the next whitespace is dropped, including user info with "/" or "@" in it.
 func archiveSanitizeText(raw string) string {
-	return archiveURLUserInfoPattern.ReplaceAllString(raw, "$1")
+	return archiveURLUserInfoPattern.ReplaceAllString(raw, "://")
 }
 
 // archiveWaitRetry waits a growing random delay, honouring context cancellation.

@@ -35,6 +35,9 @@ type archiveSnapshot struct {
 	goalByPath        map[string]archiveTreeEntry
 	goalByBase        map[string]archiveTreeEntry
 	goalBaseAmbiguous map[string]bool
+	// protectedNames caches archiveProtectedNames for this snapshot only; a new
+	// fetch builds a new snapshot and recomputes it.
+	protectedNames map[string]string
 }
 
 // readSnapshot reads the fetched head tree once and indexes task pages and goals.
@@ -134,9 +137,10 @@ const (
 
 // resolveGoalPath resolves a normalised goal name to a goal page path in the
 // snapshot. It first checks the exact `<goalsDir>/<name>.md` path, then any
-// path under `<goalsDir>/` whose base filename is `<name>.md`. Two goal pages
-// with the same base name are ambiguous and resolve to nothing, so a task is
-// never archived against the wrong goal.
+// path under `<goalsDir>/` whose base filename is `<name>.md`. The exact path
+// wins; two goal pages sharing a base name are ambiguous on the base-name
+// fallback and resolve to nothing, so a task is never archived against the
+// wrong goal.
 func (s *archiveSnapshot) resolveGoalPath(name string) (string, archiveGoalResolution) {
 	if name == "" {
 		return "", archiveGoalMissing
@@ -156,7 +160,10 @@ func (s *archiveSnapshot) resolveGoalPath(name string) (string, archiveGoalResol
 }
 
 // applyMoves updates the in-memory snapshot tree after a successful push so
-// later batches re-check against the head this runner just created.
+// later batches re-check against the head this runner just created. taskPaths
+// and the goal indexes are not refreshed: callers after a move pass explicit
+// candidate paths (nil is used only for the initial pass before any move), and
+// a move only changes task paths under tasks_dir.
 func (s *archiveSnapshot) applyMoves(
 	tasksPrefix string,
 	pages []archiveEligiblePage,

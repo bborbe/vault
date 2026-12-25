@@ -62,7 +62,7 @@ func newArchiveRulesFixture(ctx context.Context) *archiveRulesFixture {
 		checkoutDir: checkoutDir,
 		cacheRoot:   cacheRoot,
 		clock:       clock,
-		runner:      &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner()},
+		runner:      &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())},
 	}
 }
 
@@ -70,7 +70,7 @@ func archiveRunGitEnv(ctx context.Context, dir string, env []string, args ...str
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(
-		append(os.Environ(), archiveGitIsolationEnv()...),
+		append(archiveCleanGitEnv(os.Environ()), archiveGitIsolationEnv()...),
 		"GIT_AUTHOR_NAME=Test",
 		"GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=Test",
@@ -151,7 +151,7 @@ func archiveRemotePaths(ctx context.Context, remoteDir string) []string {
 func archiveRemoteBlob(ctx context.Context, remoteDir, relPath string) ([]byte, bool) {
 	cmd := exec.CommandContext(ctx, "git", "cat-file", "blob", "HEAD:"+relPath)
 	cmd.Dir = remoteDir
-	cmd.Env = append(os.Environ(), archiveGitIsolationEnv()...)
+	cmd.Env = append(archiveCleanGitEnv(os.Environ()), archiveGitIsolationEnv()...)
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, false
@@ -622,6 +622,44 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			expectArchiveNotMoved(ctx, f, "done", content)
 		})
 
+		It("Archive recomputes protected names after a rejected push refetch", func() {
+			f := newArchiveRulesFixture(ctx)
+			content := f.writePage("done", "status: completed\ncompleted_date: 2026-12-15\n")
+			f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
+			f.push(ctx)
+
+			triggered := false
+			trigger := &archiveTriggerPushRunner{
+				inner: f.runner,
+				trigger: func() {
+					if triggered {
+						return
+					}
+					triggered = true
+					archiveWriteFile(
+						filepath.Join(f.checkoutDir, "25 Tasks", "late-open.md"),
+						"---\nstatus: next\nblocked_by:\n  - \"[[done]]\"\n---\n# late-open\n",
+					)
+					archiveRunGit(ctx, f.checkoutDir, "add", "-A")
+					archiveRunGitEnv(ctx, f.checkoutDir, []string{
+						"GIT_AUTHOR_DATE=2026-12-23T11:00:00Z",
+						"GIT_COMMITTER_DATE=2026-12-23T11:00:00Z",
+					}, "commit", "-m", "late open referrer")
+					archiveRunGit(ctx, f.checkoutDir, "push", "origin", "main")
+				},
+			}
+			operation := ops.NewArchiveCleanupOperation(f.clock, trigger)
+			result, err := operation.Execute(ctx, f.options())
+			Expect(err).To(BeNil())
+			Expect(triggered).To(BeTrue())
+			Expect(result.Moved).To(Equal(0))
+			Expect(result.Kept).To(HaveLen(1))
+			Expect(result.Kept[0].Name).To(Equal("done"))
+			Expect(result.Kept[0].Reason).To(ContainSubstring("blocked_by"))
+			Expect(result.Kept[0].Reason).To(ContainSubstring("late-open"))
+			expectArchiveNotMoved(ctx, f, "done", content)
+		})
+
 		DescribeTable("Archive keeps a page named by an open referrer in list or scalar form",
 			func(kind, field, form string) {
 				f := newArchiveRulesFixture(ctx)
@@ -764,7 +802,9 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			Expect(triggered).To(BeTrue())
 			Expect(result.Moved).To(Equal(0))
 			Expect(result.Pushes).To(Equal(0))
-			Expect(result.Skipped).To(BeEmpty())
+			Expect(result.Skipped).To(HaveLen(1))
+			Expect(result.Skipped[0].Name).To(Equal(name))
+			Expect(result.Skipped[0].Reason).To(ContainSubstring("no longer eligible"))
 
 			paths := archiveRemotePaths(ctx, f.remoteDir)
 			Expect(paths).To(ContainElement("25 Tasks/" + name + ".md"))

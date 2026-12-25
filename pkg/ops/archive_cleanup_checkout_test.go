@@ -55,7 +55,7 @@ func newArchiveCheckoutFixture(ctx context.Context) *archiveCheckoutFixture {
 		checkoutDir: checkoutDir,
 		cacheRoot:   cacheRoot,
 		clock:       clock,
-		runner:      &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner()},
+		runner:      &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())},
 	}
 }
 

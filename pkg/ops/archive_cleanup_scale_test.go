@@ -25,7 +25,7 @@ import (
 func archiveFastImport(ctx context.Context, dir string, stream string) {
 	cmd := exec.CommandContext(ctx, "git", "fast-import", "--quiet")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), archiveGitIsolationEnv()...)
+	cmd.Env = append(archiveCleanGitEnv(os.Environ()), archiveGitIsolationEnv()...)
 	cmd.Stdin = strings.NewReader(stream)
 	out, err := cmd.CombinedOutput()
 	Expect(err).To(BeNil(), "git fast-import: %s", string(out))
@@ -97,7 +97,7 @@ var _ = Describe("Archive cleanup scale fixture", func() {
 
 		clock := libtime.NewCurrentDateTime()
 		clock.SetNow(libtimetest.ParseDateTime(archiveRulesNow))
-		runner := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner()}
+		runner := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
 		op := ops.NewArchiveCleanupOperation(clock, runner)
 		options := ops.ArchiveCleanupOptions{
 			VaultPath:         checkoutDir,

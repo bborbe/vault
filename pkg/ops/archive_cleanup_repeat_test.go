@@ -40,7 +40,7 @@ var _ = Describe("Archive cleanup repeat idempotency", func() {
 
 		clock := libtime.NewCurrentDateTime()
 		clock.SetNow(libtimetest.ParseDateTime(archiveRulesNow))
-		runner := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner()}
+		runner := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
 		op := ops.NewArchiveCleanupOperation(clock, runner)
 		options := archiveOptions(fixture)
 

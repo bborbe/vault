@@ -7,6 +7,7 @@ package ops
 import (
 	"bytes"
 	"context"
+	stderrors "errors"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -34,12 +35,42 @@ type ArchiveGitRunner interface {
 	) (stdout []byte, stderr []byte, err error)
 }
 
-// NewExecArchiveGitRunner returns the real git runner.
-func NewExecArchiveGitRunner() ArchiveGitRunner {
-	return &execArchiveGitRunner{}
+// NewExecArchiveGitRunner returns the real git runner using currentDateTime
+// for the per-call duration log line.
+func NewExecArchiveGitRunner(currentDateTime libtime.CurrentDateTimeGetter) ArchiveGitRunner {
+	return &execArchiveGitRunner{currentDateTime: currentDateTime}
 }
 
-type execArchiveGitRunner struct{}
+type execArchiveGitRunner struct {
+	currentDateTime libtime.CurrentDateTimeGetter
+}
+
+// archiveStrippedGitEnvKeys are ambient GIT_* variables that would override
+// cmd.Dir or the object database; they are removed before a git call so a run
+// can never operate on the wrong repository.
+var archiveStrippedGitEnvKeys = map[string]struct{}{
+	"GIT_DIR":                          {},
+	"GIT_WORK_TREE":                    {},
+	"GIT_INDEX_FILE":                   {},
+	"GIT_COMMON_DIR":                   {},
+	"GIT_OBJECT_DIRECTORY":             {},
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES": {},
+}
+
+// archiveCleanGitEnv returns environ without the ambient GIT_* override keys.
+func archiveCleanGitEnv(environ []string) []string {
+	cleaned := make([]string, 0, len(environ))
+	for _, entry := range environ {
+		key, _, found := strings.Cut(entry, "=")
+		if found {
+			if _, strip := archiveStrippedGitEnvKeys[strings.ToUpper(key)]; strip {
+				continue
+			}
+		}
+		cleaned = append(cleaned, entry)
+	}
+	return cleaned
+}
 
 // Run executes git with the literal argv in args. It never invokes a shell.
 // The command inherits os.Environ() so git can use the machine's credentials
@@ -60,15 +91,18 @@ func (r *execArchiveGitRunner) Run(
 	)
 	cmd := exec.CommandContext(ctx, "git", gitArgs...) //#nosec G204 -- literal argv, never a shell
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(archiveCleanGitEnv(os.Environ()), env...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	started := time.Now()
+	started := r.currentDateTime.Now().Time()
 	err := cmd.Run()
+	finished := r.currentDateTime.Now().Time()
+	cleanedStderr := []byte(archiveSanitizeText(stderr.String()))
+	cleanedErr := archiveSanitizeError(err)
 	operation := ""
 	if len(args) > 0 {
 		operation = args[0]
@@ -76,14 +110,27 @@ func (r *execArchiveGitRunner) Run(
 	slog.Info(
 		"archive git call",
 		"operation", operation,
-		"duration", time.Since(started),
-		"error", archiveSanitizeText(errorText(err)),
+		"duration", finished.Sub(started),
+		"error", archiveErrorText(cleanedErr),
 	)
-	return stdout.Bytes(), stderr.Bytes(), err
+	return stdout.Bytes(), cleanedStderr, cleanedErr
 }
 
-// errorText renders err for logging with URL user info removed.
-func errorText(err error) string {
+// archiveSanitizeError returns err with URL user info removed when its text
+// carries any; an error without credentials keeps its original type.
+func archiveSanitizeError(err error) error {
+	if err == nil {
+		return nil
+	}
+	cleaned := archiveSanitizeText(err.Error())
+	if cleaned == err.Error() {
+		return err
+	}
+	return stderrors.New(cleaned)
+}
+
+// archiveErrorText renders err for the git-call log line ("" when nil).
+func archiveErrorText(err error) string {
 	if err == nil {
 		return ""
 	}

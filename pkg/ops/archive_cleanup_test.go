@@ -91,6 +91,24 @@ func archiveTestHome() string {
 	return archiveTestHomeDir
 }
 
+// archiveCleanGitEnv strips ambient GIT_* override variables, mirroring the
+// production runner so tests behave the same when GIT_DIR is set.
+func archiveCleanGitEnv(environ []string) []string {
+	cleaned := make([]string, 0, len(environ))
+	for _, entry := range environ {
+		key, _, found := strings.Cut(entry, "=")
+		if found {
+			switch strings.ToUpper(key) {
+			case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+				"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES":
+				continue
+			}
+		}
+		cleaned = append(cleaned, entry)
+	}
+	return cleaned
+}
+
 // archiveGitIsolationEnv pins git configuration to empty system/global files
 // and a temporary HOME, so host settings (hooks, signing, rename detection)
 // cannot change test results.
@@ -107,7 +125,7 @@ func archiveRunGit(ctx context.Context, dir string, args ...string) string {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(
-		append(os.Environ(), archiveGitIsolationEnv()...),
+		append(archiveCleanGitEnv(os.Environ()), archiveGitIsolationEnv()...),
 		"GIT_AUTHOR_NAME=Test",
 		"GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=Test",
@@ -178,7 +196,7 @@ var _ = Describe("Archive cleanup operation", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		fixture = newArchiveFixture(ctx)
-		runner = &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner()}
+		runner = &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
 		op = ops.NewArchiveCleanupOperation(libtime.NewCurrentDateTime(), runner)
 	})
 
@@ -233,6 +251,26 @@ var _ = Describe("Archive cleanup operation", func() {
 				To(Equal(beforeLog))
 			Expect(archiveRunGit(ctx, fixture.remoteDir, "log", "--oneline")).
 				To(Equal(beforeRemoteLog))
+		})
+	})
+
+	Context("Archive inherited git environment", func() {
+		It("Archive ignores an inherited GIT_DIR", func() {
+			prev, had := os.LookupEnv("GIT_DIR")
+			Expect(os.Setenv("GIT_DIR", filepath.Join(fixture.checkoutDir, "does-not-exist"))).To(Succeed())
+			DeferCleanup(func() {
+				if had {
+					_ = os.Setenv("GIT_DIR", prev)
+				} else {
+					_ = os.Unsetenv("GIT_DIR")
+				}
+			})
+			options := archiveOptions(fixture)
+			options.DryRun = true
+
+			result, err := op.Execute(ctx, options)
+			Expect(err).To(BeNil())
+			Expect(result.Enabled).To(BeTrue())
 		})
 	})
 

@@ -85,9 +85,9 @@ func (o *archiveCleanupOperation) evaluateEligible(
 	if len(pending) == 0 {
 		return nil, nil, ambiguousSkipped, nil
 	}
-	// Computed once for the whole run, before the history pass, so the
-	// protected names never add a git read after the single history walk.
-	protected, err := o.archiveProtectedNames(ctx, cloneDir, snapshot, options)
+	// Computed once per snapshot (a new fetch builds a new snapshot, so names
+	// added between attempts are always seen), before the history pass.
+	protected, err := o.archiveProtectedNamesForSnapshot(ctx, cloneDir, snapshot, options)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -136,14 +136,34 @@ func (o *archiveCleanupOperation) evaluateEligible(
 	return keptEligible, keptSkipped, ambiguousSkipped, nil
 }
 
-// archiveProtectedNames computes once, for the whole run, the live task page
-// names that an open task, goal or topic names in its blocked_by or goals
-// frontmatter. Operator-approved rule (2026-12-24, card
-// b137b7244bd18a5bd390f7de736d7c19): a finished page stays in place as long as
-// an open task, goal or topic names it as a blocker or parent goal. A referrer
-// is open unless its status is completed or aborted; an unreadable referrer is
-// skipped. Links are normalised like goal links (brackets, alias, heading,
-// path prefix, .md). The map value is the reason reported for the kept page.
+// archiveProtectedNamesForSnapshot caches the protected names on the snapshot.
+// The cache is per snapshot: after a new fetch a new snapshot is built, so a
+// page named by an open referrer in the meantime is protected again.
+func (o *archiveCleanupOperation) archiveProtectedNamesForSnapshot(
+	ctx context.Context,
+	cloneDir string,
+	snapshot *archiveSnapshot,
+	options ArchiveCleanupOptions,
+) (map[string]string, error) {
+	if snapshot.protectedNames != nil {
+		return snapshot.protectedNames, nil
+	}
+	protected, err := o.archiveProtectedNames(ctx, cloneDir, snapshot, options)
+	if err != nil {
+		return nil, err
+	}
+	snapshot.protectedNames = protected
+	return protected, nil
+}
+
+// archiveProtectedNames computes the live task page names that an open task,
+// goal or topic names in its blocked_by or goals frontmatter. Operator-approved
+// rule (2026-12-24, card b137b7244bd18a5bd390f7de736d7c19): a finished page
+// stays in place as long as an open task, goal or topic names it as a blocker
+// or parent goal. A referrer is open unless its status is completed or aborted;
+// an unreadable referrer is skipped. Links are normalised like goal links
+// (brackets, alias, heading, path prefix, .md). The map value is the reason
+// reported for the kept page.
 func (o *archiveCleanupOperation) archiveProtectedNames(
 	ctx context.Context,
 	cloneDir string,
@@ -263,7 +283,14 @@ func archiveFrontmatterList(data map[string]any, field string) []string {
 		if strings.TrimSpace(value) == "" {
 			return nil
 		}
-		return []string{value}
+		parts := strings.Split(value, ",")
+		result := make([]string, 0, len(parts))
+		for _, part := range parts {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				result = append(result, trimmed)
+			}
+		}
+		return result
 	case []string:
 		return value
 	case []any:

@@ -106,7 +106,7 @@ var _ = Describe("Archive cleanup two runner race", func() {
 		clock := libtime.NewCurrentDateTime()
 		clock.SetNow(libtimetest.ParseDateTime(archiveRulesNow))
 
-		runner1 := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner()}
+		runner1 := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
 		runner1Op := ops.NewArchiveCleanupOperation(clock, runner1)
 		options1 := ops.ArchiveCleanupOptions{
 			VaultPath:         checkoutDir,
@@ -123,7 +123,7 @@ var _ = Describe("Archive cleanup two runner race", func() {
 
 		var runner1Result ops.ArchiveCleanupResult
 		var runner1Err error
-		runner2Rec := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner()}
+		runner2Rec := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
 		runner2Trigger := &archiveTriggerPushRunner{
 			inner: runner2Rec,
 			trigger: func() {
@@ -146,7 +146,10 @@ var _ = Describe("Archive cleanup two runner race", func() {
 		Expect(runner2Result.Moved).To(Equal(0))
 		Expect(runner2Result.Pushes).To(Equal(0))
 		Expect(runner2Result.Attempts).To(Equal(1))
-		Expect(runner2Result.Skipped).To(BeEmpty())
+		Expect(runner2Result.Skipped).To(HaveLen(3))
+		for _, skipped := range runner2Result.Skipped {
+			Expect(skipped.Reason).To(ContainSubstring("no longer eligible"))
+		}
 
 		archiveAssertNoForcePush(runner1.calls)
 		archiveAssertNoForcePush(runner2Rec.calls)
