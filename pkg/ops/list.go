@@ -6,6 +6,7 @@ package ops
 
 import (
 	"context"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -26,6 +27,7 @@ type ListOperation interface {
 		showAll bool,
 		assigneeFilter string,
 		goalFilter string,
+		archived bool,
 	) ([]TaskListItem, error)
 }
 
@@ -65,12 +67,15 @@ type TaskListItem struct {
 	// Stopped reports whether the page says its session is not running
 	// (`running: false`). A listed item is false by construction — a stood-down
 	// row is omitted — and the field is kept for the read models that carry it.
-	Stopped   bool     `json:"stopped,omitempty"`
-	BlockedBy []string `json:"blocked_by,omitempty"`
-	Blocked   *bool    `json:"blocked,omitempty"`
+	Stopped     bool     `json:"stopped,omitempty"`
+	BlockedBy   []string `json:"blocked_by,omitempty"`
+	Blocked     *bool    `json:"blocked,omitempty"`
+	ArchivePath string   `json:"archive_path,omitempty"`
 }
 
 // Execute lists tasks from the vault, optionally filtered by status, assignee, and goal.
+// When archived is true it lists archived pages under <pagesDir>/archive instead of
+// live pages and fills ArchivePath with each page's vault-relative path.
 func (l *listOperation) Execute(
 	ctx context.Context,
 	vaultPath string,
@@ -80,76 +85,112 @@ func (l *listOperation) Execute(
 	showAll bool,
 	assigneeFilter string,
 	goalFilter string,
+	archived bool,
 ) ([]TaskListItem, error) {
 	// Read all tasks/pages from the specified directory
-	tasks, err := l.pageStorage.ListPages(ctx, vaultPath, pagesDir)
+	tasks, err := l.loadTasks(ctx, vaultPath, pagesDir, archived)
 	if err != nil {
 		return nil, errors.Wrap(ctx, err, "list pages")
 	}
 
+	// An archived listing bypasses the default status filter when no explicit
+	// status filter was requested, so completed archived pages are included.
+	effectiveShowAll := showAll || (archived && len(statusFilters) == 0)
+
 	// Filter tasks by status, assignee, and goal
-	filteredTasks := filterTasks(tasks, statusFilters, showAll, assigneeFilter, goalFilter)
+	filteredTasks := filterTasks(tasks, statusFilters, effectiveShowAll, assigneeFilter, goalFilter)
 
 	// Sort tasks: in_progress first, then todo, then alphabetically within each group
-	sort.Slice(filteredTasks, func(i, j int) bool {
-		taskI := filteredTasks[i]
-		taskJ := filteredTasks[j]
-
-		// Sort by status priority
-		if taskI.Status() != taskJ.Status() {
-			return statusPriority(taskI.Status()) < statusPriority(taskJ.Status())
-		}
-
-		// Within same status, sort alphabetically by name
-		return strings.ToLower(taskI.Name) < strings.ToLower(taskJ.Name)
-	})
+	sortTasks(filteredTasks)
 
 	items := make([]TaskListItem, len(filteredTasks))
 	for i, task := range filteredTasks {
-		items[i] = TaskListItem{
-			Name:            task.Name,
-			Status:          string(task.Status()),
-			Assignee:        task.Assignee(),
-			Priority:        int(task.Priority()),
-			Vault:           vaultName,
-			Category:        task.PageType(),
-			Recurring:       task.Recurring(),
-			ClaudeSessionID: task.ClaudeSessionID(),
-			Phase: func() string {
-				if task.Phase() != nil {
-					return task.Phase().String()
-				}
-				return ""
-			}(),
-			Flag:      task.Flag(),
-			FlagSetBy: task.GetString("flag_set_by"),
-			FlagSetAt: formatFlagSetAt(task.FrontmatterMap),
-			Stopped:   isStopped(task.FrontmatterMap),
-		}
-		if d := task.DeferDate(); d != nil {
-			items[i].DeferDate = d.String()
-		}
-		if d := task.PlannedDate(); d != nil {
-			items[i].PlannedDate = d.String()
-		}
-		if d := task.DueDate(); d != nil {
-			items[i].DueDate = d.String()
-		}
-		if task.ModifiedDate != nil {
-			items[i].ModifiedDate = task.ModifiedDate.UTC().Format("2006-01-02T15:04:05Z")
-		}
-		if d := task.CompletedDate(); d != nil {
-			items[i].CompletedDate = d.String()
-		}
-		items[i].Goals = task.Goals()
-		blockedBy := task.BlockedBy()
-		items[i].BlockedBy = blockedBy
-		if len(blockedBy) > 0 {
-			blocked := IsBlocked(blockedBy, tasks)
-			items[i].Blocked = &blocked
-		}
+		items[i] = buildTaskListItem(task, vaultName, tasks, vaultPath, archived)
 	}
 	return items, nil
+}
+
+// loadTasks reads live pages, or archived pages when archived is true.
+func (l *listOperation) loadTasks(
+	ctx context.Context,
+	vaultPath string,
+	pagesDir string,
+	archived bool,
+) ([]*domain.Page, error) {
+	if archived {
+		return l.pageStorage.ListArchivedPages(ctx, vaultPath, pagesDir)
+	}
+	return l.pageStorage.ListPages(ctx, vaultPath, pagesDir)
+}
+
+// sortTasks orders tasks: in_progress first, then todo, then alphabetically
+// within each group.
+func sortTasks(tasks []*domain.Page) {
+	sort.Slice(tasks, func(i, j int) bool {
+		if tasks[i].Status() != tasks[j].Status() {
+			return statusPriority(tasks[i].Status()) < statusPriority(tasks[j].Status())
+		}
+		return strings.ToLower(tasks[i].Name) < strings.ToLower(tasks[j].Name)
+	})
+}
+
+// buildTaskListItem converts one page into its list row. When archived is true
+// ArchivePath carries the page's vault-relative path.
+func buildTaskListItem(
+	task *domain.Page,
+	vaultName string,
+	tasks []*domain.Page,
+	vaultPath string,
+	archived bool,
+) TaskListItem {
+	item := TaskListItem{
+		Name:            task.Name,
+		Status:          string(task.Status()),
+		Assignee:        task.Assignee(),
+		Priority:        int(task.Priority()),
+		Vault:           vaultName,
+		Category:        task.PageType(),
+		Recurring:       task.Recurring(),
+		ClaudeSessionID: task.ClaudeSessionID(),
+		Phase: func() string {
+			if task.Phase() != nil {
+				return task.Phase().String()
+			}
+			return ""
+		}(),
+		Flag:      task.Flag(),
+		FlagSetBy: task.GetString("flag_set_by"),
+		FlagSetAt: formatFlagSetAt(task.FrontmatterMap),
+		Stopped:   isStopped(task.FrontmatterMap),
+	}
+	if d := task.DeferDate(); d != nil {
+		item.DeferDate = d.String()
+	}
+	if d := task.PlannedDate(); d != nil {
+		item.PlannedDate = d.String()
+	}
+	if d := task.DueDate(); d != nil {
+		item.DueDate = d.String()
+	}
+	if task.ModifiedDate != nil {
+		item.ModifiedDate = task.ModifiedDate.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	if d := task.CompletedDate(); d != nil {
+		item.CompletedDate = d.String()
+	}
+	item.Goals = task.Goals()
+	blockedBy := task.BlockedBy()
+	item.BlockedBy = blockedBy
+	if len(blockedBy) > 0 {
+		blocked := IsBlocked(blockedBy, tasks)
+		item.Blocked = &blocked
+	}
+	if archived {
+		if rel, relErr := filepath.Rel(vaultPath, task.FilePath); relErr == nil {
+			item.ArchivePath = filepath.ToSlash(rel)
+		}
+	}
+	return item
 }
 
 // formatFlagSetAt renders the flag's write instant in the same UTC form the

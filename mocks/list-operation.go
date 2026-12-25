@@ -9,7 +9,7 @@ import (
 )
 
 type ListOperation struct {
-	ExecuteStub        func(context.Context, string, string, string, []string, bool, string, string) ([]ops.TaskListItem, error)
+	ExecuteStub        func(context.Context, string, string, string, []string, bool, string, string, bool) ([]ops.TaskListItem, error)
 	executeMutex       sync.RWMutex
 	executeArgsForCall []struct {
 		arg1 context.Context
@@ -20,6 +20,7 @@ type ListOperation struct {
 		arg6 bool
 		arg7 string
 		arg8 string
+		arg9 bool
 	}
 	executeReturns struct {
 		result1 []ops.TaskListItem
@@ -33,7 +34,7 @@ type ListOperation struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *ListOperation) Execute(arg1 context.Context, arg2 string, arg3 string, arg4 string, arg5 []string, arg6 bool, arg7 string, arg8 string) ([]ops.TaskListItem, error) {
+func (fake *ListOperation) Execute(arg1 context.Context, arg2 string, arg3 string, arg4 string, arg5 []string, arg6 bool, arg7 string, arg8 string, arg9 bool) ([]ops.TaskListItem, error) {
 	var arg5Copy []string
 	if arg5 != nil {
 		arg5Copy = make([]string, len(arg5))
@@ -50,13 +51,14 @@ func (fake *ListOperation) Execute(arg1 context.Context, arg2 string, arg3 strin
 		arg6 bool
 		arg7 string
 		arg8 string
-	}{arg1, arg2, arg3, arg4, arg5Copy, arg6, arg7, arg8})
+		arg9 bool
+	}{arg1, arg2, arg3, arg4, arg5Copy, arg6, arg7, arg8, arg9})
 	stub := fake.ExecuteStub
 	fakeReturns := fake.executeReturns
-	fake.recordInvocation("Execute", []interface{}{arg1, arg2, arg3, arg4, arg5Copy, arg6, arg7, arg8})
+	fake.recordInvocation("Execute", []interface{}{arg1, arg2, arg3, arg4, arg5Copy, arg6, arg7, arg8, arg9})
 	fake.executeMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8)
+		return stub(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -70,17 +72,17 @@ func (fake *ListOperation) ExecuteCallCount() int {
 	return len(fake.executeArgsForCall)
 }
 
-func (fake *ListOperation) ExecuteCalls(stub func(context.Context, string, string, string, []string, bool, string, string) ([]ops.TaskListItem, error)) {
+func (fake *ListOperation) ExecuteCalls(stub func(context.Context, string, string, string, []string, bool, string, string, bool) ([]ops.TaskListItem, error)) {
 	fake.executeMutex.Lock()
 	defer fake.executeMutex.Unlock()
 	fake.ExecuteStub = stub
 }
 
-func (fake *ListOperation) ExecuteArgsForCall(i int) (context.Context, string, string, string, []string, bool, string, string) {
+func (fake *ListOperation) ExecuteArgsForCall(i int) (context.Context, string, string, string, []string, bool, string, string, bool) {
 	fake.executeMutex.RLock()
 	defer fake.executeMutex.RUnlock()
 	argsForCall := fake.executeArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4, argsForCall.arg5, argsForCall.arg6, argsForCall.arg7, argsForCall.arg8
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4, argsForCall.arg5, argsForCall.arg6, argsForCall.arg7, argsForCall.arg8, argsForCall.arg9
 }
 
 func (fake *ListOperation) ExecuteReturns(result1 []ops.TaskListItem, result2 error) {

@@ -30,7 +30,7 @@ var _ = Describe("Stopped field in TaskListItem", func() {
 			domain.NewPage(fm, domain.FileMetadata{Name: "T"}, domain.Content("")),
 		}, nil)
 		items, err := ops.NewListOperation(pageStorage).Execute(
-			context.Background(), "/vault", "vault", "25 Tasks", nil, true, "", "",
+			context.Background(), "/vault", "vault", "25 Tasks", nil, true, "", "", false,
 		)
 		Expect(err).NotTo(HaveOccurred())
 		return items
