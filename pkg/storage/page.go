@@ -121,6 +121,104 @@ func (p *pageStorage) ListPages(
 	return pages, nil
 }
 
+// ListArchivedPages returns every page under <pagesDir>/archive/** recursively.
+// A missing archive directory returns an empty list and no error. An unreadable
+// page is skipped with the same warning cap as ListPages.
+func (p *pageStorage) ListArchivedPages(
+	ctx context.Context,
+	vaultPath string,
+	pagesDir string,
+) ([]*domain.Page, error) {
+	if err := contextError(ctx); err != nil {
+		return nil, err
+	}
+
+	archiveDir := filepath.Join(vaultPath, pagesDir, "archive")
+	if _, err := os.Stat(archiveDir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			slog.Debug("archive directory does not exist; returning empty list", "dir", archiveDir)
+			return []*domain.Page{}, nil
+		}
+		return nil, errors.Wrap(ctx, err, fmt.Sprintf("stat archive directory %s", archiveDir))
+	}
+
+	pages := make([]*domain.Page, 0)
+	skipped := 0
+	walkErr := filepath.WalkDir(archiveDir, func(
+		filePath string,
+		entry fs.DirEntry,
+		err error,
+	) error {
+		if err != nil {
+			return err
+		}
+		if err := contextError(ctx); err != nil {
+			return err
+		}
+		if entry.IsDir() || !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".md") {
+			return nil
+		}
+
+		fileName := strings.TrimSuffix(entry.Name(), ".md")
+		page, readErr := p.readPageFromPath(ctx, filePath, fileName, vaultPath)
+		if readErr != nil {
+			// Warn and continue, with the same per-file cap as ListPages.
+			warnSkippedPage(filePath, readErr, skipped)
+			skipped++
+			return nil
+		}
+		pages = append(pages, page)
+		return nil
+	})
+	if walkErr != nil {
+		return handleArchiveWalkError(ctx, walkErr, pages)
+	}
+
+	warnSkippedPagesTotal(skipped)
+	return pages, nil
+}
+
+// contextError returns a wrapped context error when ctx is done, else nil.
+func contextError(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return errors.Wrap(ctx, ctx.Err(), "context cancelled")
+	default:
+		return nil
+	}
+}
+
+// warnSkippedPage logs one skipped page warning while under the per-file cap.
+func warnSkippedPage(filePath string, err error, skipped int) {
+	if skipped < maxUnreadablePageWarnings {
+		slog.Warn(
+			"skipping unreadable page",
+			"file", filePath,
+			"error", truncateCause(errors.Cause(err).Error()),
+		)
+	}
+}
+
+// warnSkippedPagesTotal logs the summary line once the per-file cap is reached.
+func warnSkippedPagesTotal(skipped int) {
+	if skipped >= maxUnreadablePageWarnings {
+		slog.Warn(fmt.Sprintf("skipping %d unreadable pages", skipped))
+	}
+}
+
+// handleArchiveWalkError maps a missing archive directory to an empty list and
+// returns any other walk error unchanged.
+func handleArchiveWalkError(
+	ctx context.Context,
+	walkErr error,
+	pages []*domain.Page,
+) ([]*domain.Page, error) {
+	if errors.Is(walkErr, fs.ErrNotExist) {
+		return []*domain.Page{}, nil
+	}
+	return pages, errors.Wrap(ctx, walkErr, "walk archive directory")
+}
+
 // isBarePageName reports whether name is usable as a page base name: non-empty,
 // free of path separators (both `/` and `\`), and not a relative-path segment.
 func isBarePageName(name string) bool {

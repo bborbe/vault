@@ -7,6 +7,7 @@ package storage
 import (
 	"bytes"
 	"context"
+	stderrors "errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -114,6 +115,9 @@ func (t *taskStorage) WriteTask(ctx context.Context, task *domain.Task) error {
 	if isSymlink(task.FilePath) {
 		return errors.Errorf(ctx, "refusing to write through symlink: %s", task.FilePath)
 	}
+	if err := t.moveArchivedTaskBack(ctx, task); err != nil {
+		return err
+	}
 	content, err := t.serializeMapAsFrontmatter(ctx, task.RawMap(), string(task.Content))
 	if err != nil {
 		return errors.Wrap(ctx, err, "serialize frontmatter")
@@ -124,6 +128,67 @@ func (t *taskStorage) WriteTask(ctx context.Context, task *domain.Task) error {
 	}
 
 	return nil
+}
+
+// moveArchivedTaskBack moves task's file from <tasks_dir>/archive/ back to the
+// live tasks folder before it is written, so a reopen or field write on an
+// archived page leaves exactly one copy at the live path. A task that is not
+// under archive/ is left untouched.
+func (t *taskStorage) moveArchivedTaskBack(ctx context.Context, task *domain.Task) error {
+	livePath, moveBack, err := archiveMoveBackPath(task.FilePath, t.config.TasksDir)
+	if err != nil {
+		return errors.Wrapf(ctx, err, "resolve live path for archived task %s", task.FilePath)
+	}
+	if !moveBack {
+		return nil
+	}
+	if isSymlink(livePath) {
+		return errors.Errorf(ctx, "refusing to write through symlink: %s", livePath)
+	}
+	if _, statErr := os.Lstat(livePath); statErr == nil {
+		return errors.Errorf(
+			ctx,
+			"refusing to move archived task: live task already exists: %s",
+			livePath,
+		)
+	} else if !os.IsNotExist(statErr) {
+		return errors.Wrapf(ctx, statErr, "stat live task path %s", livePath)
+	}
+	if err := os.Rename(task.FilePath, livePath); err != nil {
+		return errors.Wrapf(ctx, err, "move archived task %s to %s", task.FilePath, livePath)
+	}
+	task.FilePath = livePath
+	return nil
+}
+
+// archiveMoveBackPath returns the live tasks-folder destination for a task file
+// stored under <tasksDir>/archive/. ok is false when filePath is not an
+// archived task. An archived path whose destination would escape the live tasks
+// folder or whose base filename is empty, "." or ".." is rejected with an
+// error.
+func archiveMoveBackPath(filePath, tasksDir string) (string, bool, error) {
+	sep := string(filepath.Separator)
+	marker := sep + filepath.Clean(tasksDir) + sep + "archive" + sep
+	idx := strings.Index(filePath, marker)
+	if idx < 0 {
+		return "", false, nil
+	}
+	if strings.HasSuffix(filePath, sep) {
+		return "", false, stderrors.New("invalid archived task path: " + filePath)
+	}
+	vaultRoot := filePath[:idx]
+	base := filepath.Base(filePath)
+	if base == "" || base == "." || base == ".." || base == sep {
+		return "", false, stderrors.New("invalid archived task path: " + filePath)
+	}
+	liveDir := filepath.Join(vaultRoot, tasksDir)
+	livePath := filepath.Join(liveDir, base)
+	rel, err := filepath.Rel(liveDir, livePath)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+sep) ||
+		filepath.Base(livePath) != base {
+		return "", false, stderrors.New("archived task destination escapes tasks dir: " + filePath)
+	}
+	return livePath, true, nil
 }
 
 // FindTaskByName searches for a task by name in the vault.
