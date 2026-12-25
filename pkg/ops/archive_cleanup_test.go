@@ -335,6 +335,21 @@ var _ = Describe("Archive cleanup operation", func() {
 			Entry("backslash", `a\b`),
 		)
 
+		DescribeTable("Archive rejects an invalid vault path",
+			func(vaultPath string) {
+				options := archiveOptions(fixture)
+				options.VaultPath = vaultPath
+				_, err := op.Execute(ctx, options)
+				Expect(err).NotTo(BeNil())
+				Expect(err.Error()).To(ContainSubstring("vault path"))
+				Expect(runner.calls).To(BeEmpty())
+			},
+			Entry("empty", ""),
+			Entry("blank", "   "),
+			Entry("relative", "relative/vault"),
+			Entry("dot relative", "./vault"),
+		)
+
 		It("Archive rejects an empty tasks dir", func() {
 			options := archiveOptions(fixture)
 			options.TasksDir = "  "

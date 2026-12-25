@@ -306,6 +306,13 @@ func validateArchiveCleanupOptions(
 	if strings.TrimSpace(options.TasksDir) == "" {
 		return errors.Errorf(ctx, "tasks_dir must not be empty")
 	}
+	if strings.TrimSpace(options.VaultPath) == "" || !filepath.IsAbs(options.VaultPath) {
+		return errors.Errorf(
+			ctx,
+			"vault path must be an absolute path, got %q",
+			options.VaultPath,
+		)
+	}
 	return nil
 }
 
