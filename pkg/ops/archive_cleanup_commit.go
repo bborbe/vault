@@ -7,9 +7,10 @@ package ops
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	stderrors "errors"
 	"fmt"
-	"math/rand"
+	"math/big"
 	"os"
 	"os/exec"
 	"path"
@@ -350,7 +351,7 @@ func archiveWaitRetry(ctx context.Context, attempt int) error {
 	for i := 1; i < attempt; i++ {
 		base *= 2
 	}
-	jitter := time.Duration(rand.Int63n(int64(base))) //nolint:gosec // retry jitter is not security-sensitive
+	jitter := archiveRetryJitter(base)
 	timer := time.NewTimer(base + jitter)
 	defer timer.Stop()
 	select {
@@ -359,6 +360,16 @@ func archiveWaitRetry(ctx context.Context, attempt int) error {
 	case <-timer.C:
 		return nil
 	}
+}
+
+// archiveRetryJitter returns a cryptographically random duration in [0, base).
+// It falls back to zero when the random source fails.
+func archiveRetryJitter(base time.Duration) time.Duration {
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(base)))
+	if err != nil {
+		return 0
+	}
+	return time.Duration(n.Int64())
 }
 
 // archiveChunkBatches splits pages into consecutive batches of at most size.
