@@ -52,7 +52,7 @@ func DefaultConfig() *Config {
 
 //counterfeiter:generate -o ../../mocks/task-storage.go --fake-name TaskStorage . TaskStorage
 type TaskStorage interface {
-	WriteTask(ctx context.Context, task *domain.Task) error
+	WriteTask(ctx context.Context, vaultPath string, task *domain.Task) error
 	FindTaskByName(ctx context.Context, vaultPath string, name string) (*domain.Task, error)
 	// ListTasks returns every task in the vault's configured tasks_dir. An
 	// unreadable task file is skipped (logged at debug level) so a listing still
@@ -121,6 +121,10 @@ type DailyNoteStorage interface {
 //counterfeiter:generate -o ../../mocks/page-storage.go --fake-name PageStorage . PageStorage
 type PageStorage interface {
 	ListPages(ctx context.Context, vaultPath string, pagesDir string) ([]*domain.Page, error)
+	// ListArchivedPages returns every page under <pagesDir>/archive/** (recursively).
+	// A missing archive directory returns an empty list and no error. An
+	// unreadable page is skipped with the same warning cap as ListPages.
+	ListArchivedPages(ctx context.Context, vaultPath string, pagesDir string) ([]*domain.Page, error)
 	// ReadPage returns a single page from a specific directory in the vault.
 	// Unlike ListPages it reads only the named file, and it fails when that file
 	// is missing or unparseable rather than skipping it.

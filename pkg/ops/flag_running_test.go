@@ -63,7 +63,8 @@ var _ = Describe("flag and running", func() {
 			seed:       task.Set,
 			writeCount: store.WriteTaskCallCount,
 			written: func() map[string]any {
-				_, w := store.WriteTaskArgsForCall(store.WriteTaskCallCount() - 1)
+				_, _, w := store.WriteTaskArgsForCall(store.WriteTaskCallCount() - 1)
+				expectWriteTaskVaultPath(store, store.WriteTaskCallCount()-1, "/vault")
 				return values(w.Get)
 			},
 		}

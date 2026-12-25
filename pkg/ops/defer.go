@@ -112,7 +112,7 @@ func (d *deferOperation) Execute(
 	}
 
 	// Find and update task
-	task, err = d.findAndDeferTask(ctx, task, targetDate)
+	task, err = d.findAndDeferTask(ctx, vaultPath, task, targetDate)
 	if err != nil {
 		return MutationResult{Success: false, Error: err.Error()}, err
 	}
@@ -134,6 +134,7 @@ func (d *deferOperation) Execute(
 // findAndDeferTask updates task defer status and writes it.
 func (d *deferOperation) findAndDeferTask(
 	ctx context.Context,
+	vaultPath string,
 	task *domain.Task,
 	targetDate libtime.DateOrDateTime,
 ) (*domain.Task, error) {
@@ -158,7 +159,7 @@ func (d *deferOperation) findAndDeferTask(
 		task.SetPlannedDate(nil)
 	}
 
-	if err := d.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := d.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return nil, errors.Wrap(ctx, err, "write task")
 	}
 	return task, nil

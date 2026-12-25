@@ -190,7 +190,7 @@ func (o *frontmatterSetOperation) Execute(
 		return errors.Wrap(ctx, err, "set field")
 	}
 
-	if err := o.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := o.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return errors.Wrap(ctx, err, "write task")
 	}
 
@@ -435,7 +435,7 @@ func (o *frontmatterClearOperation) Execute(
 
 	task.ClearField(key)
 
-	if err := o.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := o.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return errors.Wrap(ctx, err, "write task")
 	}
 

@@ -63,7 +63,8 @@ var _ = Describe("AppendMetricsSessionOperation", func() {
 		Expect(err).To(BeNil())
 		Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 
-		_, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		expectWriteTaskVaultPath(mockTaskStorage, 0, "/vault")
 		Expect(written.MetricsSessions()).To(HaveLen(1))
 		Expect(written.MetricsSessions()[0].SessionID).To(Equal(sessionA))
 		Expect(written.MetricsSessions()[0].StartedAt).To(Equal(
@@ -85,7 +86,8 @@ var _ = Describe("AppendMetricsSessionOperation", func() {
 		err = appendOp.Execute(ctx, "/vault", "Alpha", sessionB)
 		Expect(err).To(BeNil())
 
-		_, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		expectWriteTaskVaultPath(mockTaskStorage, 0, "/vault")
 		Expect(written.MetricsSessions()).To(HaveLen(2))
 		Expect(written.MetricsSessions()[0].SessionID).To(Equal(sessionA))
 		Expect(written.MetricsSessions()[0].StartedAt).To(Equal(preExisting))
@@ -108,7 +110,8 @@ var _ = Describe("AppendMetricsSessionOperation", func() {
 		err = appendOp.Execute(ctx, "/vault", "Alpha", sessionA)
 		Expect(err).To(BeNil())
 
-		_, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		expectWriteTaskVaultPath(mockTaskStorage, 0, "/vault")
 		Expect(written.MetricsSessions()).To(HaveLen(2))
 		Expect(written.MetricsSessions()[0].SessionID).To(Equal(sessionA))
 		Expect(written.MetricsSessions()[1].SessionID).To(Equal(sessionA))
@@ -118,7 +121,8 @@ var _ = Describe("AppendMetricsSessionOperation", func() {
 		err = appendOp.Execute(ctx, "/vault", "Alpha", sessionA)
 		Expect(err).To(BeNil())
 
-		_, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		expectWriteTaskVaultPath(mockTaskStorage, 0, "/vault")
 		Expect(written.ClaudeSessionID()).To(Equal(""))
 	})
 

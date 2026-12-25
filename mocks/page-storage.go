@@ -10,6 +10,21 @@ import (
 )
 
 type PageStorage struct {
+	ListArchivedPagesStub        func(context.Context, string, string) ([]*domain.Page, error)
+	listArchivedPagesMutex       sync.RWMutex
+	listArchivedPagesArgsForCall []struct {
+		arg1 context.Context
+		arg2 string
+		arg3 string
+	}
+	listArchivedPagesReturns struct {
+		result1 []*domain.Page
+		result2 error
+	}
+	listArchivedPagesReturnsOnCall map[int]struct {
+		result1 []*domain.Page
+		result2 error
+	}
 	ListPagesStub        func(context.Context, string, string) ([]*domain.Page, error)
 	listPagesMutex       sync.RWMutex
 	listPagesArgsForCall []struct {
@@ -43,6 +58,72 @@ type PageStorage struct {
 	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
+}
+
+func (fake *PageStorage) ListArchivedPages(arg1 context.Context, arg2 string, arg3 string) ([]*domain.Page, error) {
+	fake.listArchivedPagesMutex.Lock()
+	ret, specificReturn := fake.listArchivedPagesReturnsOnCall[len(fake.listArchivedPagesArgsForCall)]
+	fake.listArchivedPagesArgsForCall = append(fake.listArchivedPagesArgsForCall, struct {
+		arg1 context.Context
+		arg2 string
+		arg3 string
+	}{arg1, arg2, arg3})
+	stub := fake.ListArchivedPagesStub
+	fakeReturns := fake.listArchivedPagesReturns
+	fake.recordInvocation("ListArchivedPages", []interface{}{arg1, arg2, arg3})
+	fake.listArchivedPagesMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *PageStorage) ListArchivedPagesCallCount() int {
+	fake.listArchivedPagesMutex.RLock()
+	defer fake.listArchivedPagesMutex.RUnlock()
+	return len(fake.listArchivedPagesArgsForCall)
+}
+
+func (fake *PageStorage) ListArchivedPagesCalls(stub func(context.Context, string, string) ([]*domain.Page, error)) {
+	fake.listArchivedPagesMutex.Lock()
+	defer fake.listArchivedPagesMutex.Unlock()
+	fake.ListArchivedPagesStub = stub
+}
+
+func (fake *PageStorage) ListArchivedPagesArgsForCall(i int) (context.Context, string, string) {
+	fake.listArchivedPagesMutex.RLock()
+	defer fake.listArchivedPagesMutex.RUnlock()
+	argsForCall := fake.listArchivedPagesArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *PageStorage) ListArchivedPagesReturns(result1 []*domain.Page, result2 error) {
+	fake.listArchivedPagesMutex.Lock()
+	defer fake.listArchivedPagesMutex.Unlock()
+	fake.ListArchivedPagesStub = nil
+	fake.listArchivedPagesReturns = struct {
+		result1 []*domain.Page
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *PageStorage) ListArchivedPagesReturnsOnCall(i int, result1 []*domain.Page, result2 error) {
+	fake.listArchivedPagesMutex.Lock()
+	defer fake.listArchivedPagesMutex.Unlock()
+	fake.ListArchivedPagesStub = nil
+	if fake.listArchivedPagesReturnsOnCall == nil {
+		fake.listArchivedPagesReturnsOnCall = make(map[int]struct {
+			result1 []*domain.Page
+			result2 error
+		})
+	}
+	fake.listArchivedPagesReturnsOnCall[i] = struct {
+		result1 []*domain.Page
+		result2 error
+	}{result1, result2}
 }
 
 func (fake *PageStorage) ListPages(arg1 context.Context, arg2 string, arg3 string) ([]*domain.Page, error) {

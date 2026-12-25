@@ -63,6 +63,21 @@ func (r *pageReader) ReadPage(
 	return page, nil
 }
 
+// ListArchivedPages lists every page under <pagesDir>/archive/** through the
+// underlying storage, so the archived pages are read with the same storage the
+// live pages use.
+func (r *pageReader) ListArchivedPages(
+	ctx context.Context,
+	vaultPath string,
+	pagesDir string,
+) ([]*domain.Page, error) {
+	pages, err := r.pages.ListArchivedPages(ctx, vaultPath, pagesDir)
+	if err != nil {
+		return nil, errors.Wrapf(ctx, err, "list archived pages under %s", pagesDir)
+	}
+	return pages, nil
+}
+
 // projectOpenQuestions parses the body's Open Questions section and returns
 // each item's index and question text. Every text is cloned, so no retained
 // string pins the body in memory. The result is never nil.

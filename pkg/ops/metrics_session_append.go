@@ -67,7 +67,7 @@ func (o *appendMetricsSessionOperation) Execute(
 		SessionID: sessionID,
 		StartedAt: libtime.DateOrDateTime(o.currentDateTime.Now().Time()),
 	})
-	if err := o.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := o.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return errors.Wrap(ctx, err, "write task")
 	}
 	return nil

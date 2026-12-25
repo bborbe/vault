@@ -360,6 +360,18 @@ func (p *pageIndex) ListPages(
 	return snap.pages, nil
 }
 
+// ListArchivedPages returns every page under <pagesDir>/archive/** by delegating
+// to the injected page reader's storage, so archived pages are read with the
+// same storage and configuration the live pages use. Archived pages are never
+// added to the in-memory index.
+func (p *pageIndex) ListArchivedPages(
+	ctx context.Context,
+	vaultPath string,
+	pagesDir string,
+) ([]*domain.Page, error) {
+	return p.reader.ListArchivedPages(ctx, vaultPath, pagesDir)
+}
+
 // ListEntries returns the key's entries from the in-memory snapshot, under the
 // same rules as ListPages.
 func (p *pageIndex) ListEntries(

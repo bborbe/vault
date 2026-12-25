@@ -115,6 +115,21 @@ type Storage struct {
 		result1 *domain.Vision
 		result2 error
 	}
+	ListArchivedPagesStub        func(context.Context, string, string) ([]*domain.Page, error)
+	listArchivedPagesMutex       sync.RWMutex
+	listArchivedPagesArgsForCall []struct {
+		arg1 context.Context
+		arg2 string
+		arg3 string
+	}
+	listArchivedPagesReturns struct {
+		result1 []*domain.Page
+		result2 error
+	}
+	listArchivedPagesReturnsOnCall map[int]struct {
+		result1 []*domain.Page
+		result2 error
+	}
 	ListDecisionsStub        func(context.Context, string) ([]*domain.Decision, error)
 	listDecisionsMutex       sync.RWMutex
 	listDecisionsArgsForCall []struct {
@@ -358,11 +373,12 @@ type Storage struct {
 	writeObjectiveReturnsOnCall map[int]struct {
 		result1 error
 	}
-	WriteTaskStub        func(context.Context, *domain.Task) error
+	WriteTaskStub        func(context.Context, string, *domain.Task) error
 	writeTaskMutex       sync.RWMutex
 	writeTaskArgsForCall []struct {
 		arg1 context.Context
-		arg2 *domain.Task
+		arg2 string
+		arg3 *domain.Task
 	}
 	writeTaskReturns struct {
 		result1 error
@@ -868,6 +884,72 @@ func (fake *Storage) FindVisionByNameReturnsOnCall(i int, result1 *domain.Vision
 	}
 	fake.findVisionByNameReturnsOnCall[i] = struct {
 		result1 *domain.Vision
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *Storage) ListArchivedPages(arg1 context.Context, arg2 string, arg3 string) ([]*domain.Page, error) {
+	fake.listArchivedPagesMutex.Lock()
+	ret, specificReturn := fake.listArchivedPagesReturnsOnCall[len(fake.listArchivedPagesArgsForCall)]
+	fake.listArchivedPagesArgsForCall = append(fake.listArchivedPagesArgsForCall, struct {
+		arg1 context.Context
+		arg2 string
+		arg3 string
+	}{arg1, arg2, arg3})
+	stub := fake.ListArchivedPagesStub
+	fakeReturns := fake.listArchivedPagesReturns
+	fake.recordInvocation("ListArchivedPages", []interface{}{arg1, arg2, arg3})
+	fake.listArchivedPagesMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1, ret.result2
+	}
+	return fakeReturns.result1, fakeReturns.result2
+}
+
+func (fake *Storage) ListArchivedPagesCallCount() int {
+	fake.listArchivedPagesMutex.RLock()
+	defer fake.listArchivedPagesMutex.RUnlock()
+	return len(fake.listArchivedPagesArgsForCall)
+}
+
+func (fake *Storage) ListArchivedPagesCalls(stub func(context.Context, string, string) ([]*domain.Page, error)) {
+	fake.listArchivedPagesMutex.Lock()
+	defer fake.listArchivedPagesMutex.Unlock()
+	fake.ListArchivedPagesStub = stub
+}
+
+func (fake *Storage) ListArchivedPagesArgsForCall(i int) (context.Context, string, string) {
+	fake.listArchivedPagesMutex.RLock()
+	defer fake.listArchivedPagesMutex.RUnlock()
+	argsForCall := fake.listArchivedPagesArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *Storage) ListArchivedPagesReturns(result1 []*domain.Page, result2 error) {
+	fake.listArchivedPagesMutex.Lock()
+	defer fake.listArchivedPagesMutex.Unlock()
+	fake.ListArchivedPagesStub = nil
+	fake.listArchivedPagesReturns = struct {
+		result1 []*domain.Page
+		result2 error
+	}{result1, result2}
+}
+
+func (fake *Storage) ListArchivedPagesReturnsOnCall(i int, result1 []*domain.Page, result2 error) {
+	fake.listArchivedPagesMutex.Lock()
+	defer fake.listArchivedPagesMutex.Unlock()
+	fake.ListArchivedPagesStub = nil
+	if fake.listArchivedPagesReturnsOnCall == nil {
+		fake.listArchivedPagesReturnsOnCall = make(map[int]struct {
+			result1 []*domain.Page
+			result2 error
+		})
+	}
+	fake.listArchivedPagesReturnsOnCall[i] = struct {
+		result1 []*domain.Page
 		result2 error
 	}{result1, result2}
 }
@@ -1979,19 +2061,20 @@ func (fake *Storage) WriteObjectiveReturnsOnCall(i int, result1 error) {
 	}{result1}
 }
 
-func (fake *Storage) WriteTask(arg1 context.Context, arg2 *domain.Task) error {
+func (fake *Storage) WriteTask(arg1 context.Context, arg2 string, arg3 *domain.Task) error {
 	fake.writeTaskMutex.Lock()
 	ret, specificReturn := fake.writeTaskReturnsOnCall[len(fake.writeTaskArgsForCall)]
 	fake.writeTaskArgsForCall = append(fake.writeTaskArgsForCall, struct {
 		arg1 context.Context
-		arg2 *domain.Task
-	}{arg1, arg2})
+		arg2 string
+		arg3 *domain.Task
+	}{arg1, arg2, arg3})
 	stub := fake.WriteTaskStub
 	fakeReturns := fake.writeTaskReturns
-	fake.recordInvocation("WriteTask", []interface{}{arg1, arg2})
+	fake.recordInvocation("WriteTask", []interface{}{arg1, arg2, arg3})
 	fake.writeTaskMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2)
+		return stub(arg1, arg2, arg3)
 	}
 	if specificReturn {
 		return ret.result1
@@ -2005,17 +2088,17 @@ func (fake *Storage) WriteTaskCallCount() int {
 	return len(fake.writeTaskArgsForCall)
 }
 
-func (fake *Storage) WriteTaskCalls(stub func(context.Context, *domain.Task) error) {
+func (fake *Storage) WriteTaskCalls(stub func(context.Context, string, *domain.Task) error) {
 	fake.writeTaskMutex.Lock()
 	defer fake.writeTaskMutex.Unlock()
 	fake.WriteTaskStub = stub
 }
 
-func (fake *Storage) WriteTaskArgsForCall(i int) (context.Context, *domain.Task) {
+func (fake *Storage) WriteTaskArgsForCall(i int) (context.Context, string, *domain.Task) {
 	fake.writeTaskMutex.RLock()
 	defer fake.writeTaskMutex.RUnlock()
 	argsForCall := fake.writeTaskArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
 }
 
 func (fake *Storage) WriteTaskReturns(result1 error) {

@@ -403,7 +403,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the phase field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Phase()).NotTo(BeNil())
 			Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhasePlanning))
 		})
@@ -755,7 +756,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("writes the phase", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Phase()).NotTo(BeNil())
 			Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhasePlanning))
 		})
@@ -814,7 +816,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("writes the regressed phase", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhaseTodo))
 		})
 	})
@@ -846,7 +849,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the flag field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Flag()).To(BeTrue())
 		})
 	})
@@ -860,7 +864,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("writes flag false", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Flag()).To(BeFalse())
 		})
 	})
@@ -880,13 +885,15 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("promotes the status to in_progress", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 
 		It("still records the flag provenance in the same write", func() {
 			Expect(err).To(BeNil())
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Flag()).To(BeTrue())
 			Expect(writtenTask.GetString("flag_set_by")).To(Equal("operator"))
 		})
@@ -906,7 +913,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 
 		It("promotes the status to in_progress", func() {
 			Expect(err).To(BeNil())
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 	})
@@ -925,7 +933,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 
 		It("promotes the status to in_progress", func() {
 			Expect(err).To(BeNil())
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 	})
@@ -944,7 +953,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 
 		It("keeps the status in_progress", func() {
 			Expect(err).To(BeNil())
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 	})
@@ -963,7 +973,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 
 		It("leaves the status at next", func() {
 			Expect(err).To(BeNil())
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusNext))
 		})
 	})
@@ -983,7 +994,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 
 			It("keeps the original status", func() {
 				Expect(err).To(BeNil())
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatus(status)))
 			})
 		},
@@ -1007,7 +1019,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 
 		It("promotes the status and records the agent as the flag writer", func() {
 			Expect(err).To(BeNil())
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			Expect(writtenTask.GetString("flag_set_by")).To(Equal("agent-x"))
 		})
@@ -1040,7 +1053,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the claude_session_id field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.ClaudeSessionID()).To(Equal("session-456"))
 		})
 	})
@@ -1054,7 +1068,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the assignee field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Assignee()).To(Equal("bob"))
 		})
 	})
@@ -1068,7 +1083,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the status field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 		})
 	})
@@ -1094,7 +1110,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 			It("persists reason and successor with the aborted status", func() {
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusAborted))
 				Expect(writtenTask.GetString("aborted_reason")).To(Equal("reason text"))
 				Expect(writtenTask.GetString("gate_successor")).To(Equal("none"))
@@ -1109,7 +1126,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 			It("writes no close-out fields", func() {
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-				_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 				Expect(writtenTask.GetString("aborted_reason")).To(Equal(""))
 				Expect(writtenTask.GetString("gate_successor")).To(Equal(""))
@@ -1126,7 +1144,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the priority field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Priority()).To(Equal(domain.Priority(1)))
 		})
 	})
@@ -1140,7 +1159,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the defer_date field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).NotTo(BeNil())
 			Expect(writtenTask.DeferDate().Format("2006-01-02")).To(Equal("2025-06-15"))
 		})
@@ -1159,7 +1179,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("sets defer_date to nil", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).To(BeNil())
 		})
 	})
@@ -1184,7 +1205,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the planned_date field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.PlannedDate()).NotTo(BeNil())
 			Expect(writtenTask.PlannedDate().Format("2006-01-02")).To(Equal("2025-06-15"))
 		})
@@ -1203,7 +1225,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("sets planned_date to nil", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.PlannedDate()).To(BeNil())
 		})
 	})
@@ -1228,7 +1251,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the due_date field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DueDate()).NotTo(BeNil())
 			Expect(writtenTask.DueDate().Format("2006-01-02")).To(Equal("2025-06-15"))
 		})
@@ -1247,7 +1271,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("sets due_date to nil", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DueDate()).To(BeNil())
 		})
 	})
@@ -1272,7 +1297,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the recurring field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Recurring()).To(Equal("monthly"))
 		})
 	})
@@ -1286,7 +1312,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the last_completed field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.LastCompleted()).To(Equal("2025-03-15"))
 		})
 	})
@@ -1300,7 +1327,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the page_type field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.PageType()).To(Equal("task"))
 		})
 	})
@@ -1314,7 +1342,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the goals field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Goals()).To(Equal([]string{"goal-a", "goal-b"}))
 		})
 	})
@@ -1329,7 +1358,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("sets goals to nil", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Goals()).To(BeNil())
 		})
 	})
@@ -1343,7 +1373,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("updates the tags field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Tags()).To(Equal([]string{"tag-a", "tag-b"}))
 		})
 	})
@@ -1358,7 +1389,8 @@ var _ = Describe("FrontmatterSetOperation", func() {
 		It("sets tags to nil", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Tags()).To(BeNil())
 		})
 	})
@@ -1462,7 +1494,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the phase field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Phase()).To(BeNil())
 		})
 	})
@@ -1475,7 +1508,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the claude_session_id field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.ClaudeSessionID()).To(Equal(""))
 		})
 	})
@@ -1488,7 +1522,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the assignee field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Assignee()).To(Equal(""))
 		})
 	})
@@ -1501,7 +1536,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the status field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatus("")))
 		})
 	})
@@ -1514,7 +1550,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the priority field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Priority()).To(Equal(domain.Priority(0)))
 		})
 	})
@@ -1527,7 +1564,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the defer_date field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DeferDate()).To(BeNil())
 		})
 	})
@@ -1540,7 +1578,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the planned_date field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.PlannedDate()).To(BeNil())
 		})
 	})
@@ -1553,7 +1592,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the due_date field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.DueDate()).To(BeNil())
 		})
 	})
@@ -1566,7 +1606,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the recurring field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Recurring()).To(Equal(""))
 		})
 	})
@@ -1579,7 +1620,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the last_completed field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.LastCompleted()).To(Equal(""))
 		})
 	})
@@ -1592,7 +1634,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the page_type field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.PageType()).To(Equal(""))
 		})
 	})
@@ -1605,7 +1648,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the goals field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Goals()).To(BeNil())
 		})
 	})
@@ -1618,7 +1662,8 @@ var _ = Describe("FrontmatterClearOperation", func() {
 		It("clears the tags field", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
-			_, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Tags()).To(BeNil())
 		})
 	})
@@ -1714,7 +1759,8 @@ var _ = Describe("FrontmatterSetOperation flag provenance", func() {
 	}
 
 	written := func() *domain.Task {
-		_, w := mockTaskStorage.WriteTaskArgsForCall(0)
+		_, _, w := mockTaskStorage.WriteTaskArgsForCall(0)
+		expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 		return w
 	}
 
@@ -1796,7 +1842,8 @@ var _ = Describe("FrontmatterSetOperation flag provenance", func() {
 		)).To(Succeed())
 
 		Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(2))
-		_, second := mockTaskStorage.WriteTaskArgsForCall(1)
+		_, _, second := mockTaskStorage.WriteTaskArgsForCall(1)
+		expectWriteTaskVaultPath(mockTaskStorage, 1, vaultPath)
 		Expect(second.GetString("flag_set_by")).To(Equal("operator"))
 	})
 

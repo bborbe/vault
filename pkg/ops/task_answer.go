@@ -99,7 +99,7 @@ func (o *taskAnswerOperation) Execute(
 	}
 
 	task.Content = domain.Content(strings.Join(lines, "\n"))
-	if err := o.taskStorage.WriteTask(ctx, task); err != nil {
+	if err := o.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return MutationResult{
 			Success: false,
 			Error:   err.Error(),
