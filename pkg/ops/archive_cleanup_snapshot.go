@@ -1,0 +1,267 @@
+// Copyright (c) 2026 Benjamin Borbe All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ops
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"io"
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/bborbe/errors"
+)
+
+// archiveTreeEntry is one blob entry read from `git ls-tree`.
+type archiveTreeEntry struct {
+	Mode string
+	Type string
+	SHA  string
+	Path string
+}
+
+// archiveSnapshot is the fetched head tree read without a working-tree checkout.
+type archiveSnapshot struct {
+	head        string
+	entries     map[string]archiveTreeEntry
+	tasksPrefix string
+	goalPrefix  string
+	taskPaths   []string
+	goalByPath  map[string]archiveTreeEntry
+	goalByBase  map[string]archiveTreeEntry
+}
+
+// readSnapshot reads the fetched head tree once and indexes task pages and goals.
+func (o *archiveCleanupOperation) readSnapshot(
+	ctx context.Context,
+	cloneDir string,
+	head string,
+	tasksDir string,
+	goalsDir string,
+) (*archiveSnapshot, error) {
+	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, "ls-tree", "-r", "-z", head)
+	if err != nil {
+		return nil, errors.Wrapf(
+			ctx,
+			err,
+			"git ls-tree -r -z %s: %s",
+			head,
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	entries, err := parseArchiveTree(ctx, stdout)
+	if err != nil {
+		return nil, err
+	}
+	snapshot := &archiveSnapshot{
+		head:        head,
+		entries:     entries,
+		tasksPrefix: archiveDirPrefix(tasksDir),
+		goalPrefix:  archiveDirPrefix(goalsDir),
+		goalByPath:  make(map[string]archiveTreeEntry),
+		goalByBase:  make(map[string]archiveTreeEntry),
+	}
+	snapshot.indexTasks()
+	snapshot.indexGoals()
+	return snapshot, nil
+}
+
+// indexTasks collects the top-level task page paths in sorted order.
+func (s *archiveSnapshot) indexTasks() {
+	for entryPath, entry := range s.entries {
+		if entry.Type != "blob" {
+			continue
+		}
+		if !isTopLevelTaskPath(s.tasksPrefix, entryPath) {
+			continue
+		}
+		s.taskPaths = append(s.taskPaths, entryPath)
+	}
+	sort.Strings(s.taskPaths)
+}
+
+// indexGoals indexes every blob under the goals directory by path and base name.
+func (s *archiveSnapshot) indexGoals() {
+	goalPaths := make([]string, 0)
+	for entryPath, entry := range s.entries {
+		if entry.Type != "blob" {
+			continue
+		}
+		if s.goalPrefix != "" && !strings.HasPrefix(entryPath, s.goalPrefix) {
+			continue
+		}
+		if s.goalPrefix == "" && strings.Contains(entryPath, "/") {
+			continue
+		}
+		goalPaths = append(goalPaths, entryPath)
+	}
+	sort.Strings(goalPaths)
+	for _, goalPath := range goalPaths {
+		entry := s.entries[goalPath]
+		s.goalByPath[goalPath] = entry
+		base := path.Base(goalPath)
+		if _, exists := s.goalByBase[base]; !exists {
+			s.goalByBase[base] = entry
+		}
+	}
+}
+
+// resolveGoalPath resolves a normalised goal name to a goal page path in the
+// snapshot. It first checks the exact `<goalsDir>/<name>.md` path, then any
+// path under `<goalsDir>/` whose base filename is `<name>.md`.
+func (s *archiveSnapshot) resolveGoalPath(name string) (string, bool) {
+	if name == "" {
+		return "", false
+	}
+	exact := s.goalPrefix + name + ".md"
+	if entry, ok := s.goalByPath[exact]; ok {
+		return entry.Path, true
+	}
+	if entry, ok := s.goalByBase[name+".md"]; ok {
+		return entry.Path, true
+	}
+	return "", false
+}
+
+// applyMoves updates the in-memory snapshot tree after a successful push so
+// later batches re-check against the head this runner just created.
+func (s *archiveSnapshot) applyMoves(
+	tasksPrefix string,
+	pages []archiveEligiblePage,
+	moves []ArchiveMove,
+) {
+	for i := range pages {
+		delete(s.entries, pages[i].Path)
+		archivePath := tasksPrefix + moves[i].To
+		s.entries[archivePath] = archiveTreeEntry{
+			Mode: pages[i].Mode,
+			Type: "blob",
+			SHA:  pages[i].BlobSHA,
+			Path: archivePath,
+		}
+	}
+}
+
+// parseArchiveTree parses the NUL-delimited output of `git ls-tree -r -z`.
+func parseArchiveTree(ctx context.Context, output []byte) (map[string]archiveTreeEntry, error) {
+	entries := make(map[string]archiveTreeEntry)
+	for _, raw := range bytes.Split(output, []byte{0}) {
+		if len(raw) == 0 {
+			continue
+		}
+		tab := bytes.IndexByte(raw, '\t')
+		if tab < 0 {
+			return nil, errors.Errorf(ctx, "malformed ls-tree entry: %q", string(raw))
+		}
+		meta := strings.Fields(string(raw[:tab]))
+		if len(meta) != 3 {
+			return nil, errors.Errorf(ctx, "malformed ls-tree metadata: %q", string(raw[:tab]))
+		}
+		entryPath := string(raw[tab+1:])
+		entries[entryPath] = archiveTreeEntry{
+			Mode: meta[0],
+			Type: meta[1],
+			SHA:  meta[2],
+			Path: entryPath,
+		}
+	}
+	return entries, nil
+}
+
+// readBlobs reads every requested object in one `git cat-file --batch` process.
+func (o *archiveCleanupOperation) readBlobs(
+	ctx context.Context,
+	cloneDir string,
+	shas []string,
+) (map[string][]byte, error) {
+	if len(shas) == 0 {
+		return map[string][]byte{}, nil
+	}
+	var stdin bytes.Buffer
+	for _, sha := range shas {
+		stdin.WriteString(sha)
+		stdin.WriteByte('\n')
+	}
+	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, stdin.Bytes(), "cat-file", "--batch")
+	if err != nil {
+		return nil, errors.Wrapf(
+			ctx,
+			err,
+			"git cat-file --batch: %s",
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	return parseArchiveCatFileBatch(ctx, stdout, shas)
+}
+
+// parseArchiveCatFileBatch parses `git cat-file --batch` output for the
+// requested object names, preserving request order.
+func parseArchiveCatFileBatch(
+	ctx context.Context,
+	output []byte,
+	requested []string,
+) (map[string][]byte, error) {
+	reader := bufio.NewReader(bytes.NewReader(output))
+	result := make(map[string][]byte, len(requested))
+	for _, sha := range requested {
+		header, err := reader.ReadString('\n')
+		if err != nil {
+			return nil, errors.Wrapf(ctx, err, "read cat-file header for %s", sha)
+		}
+		header = strings.TrimSuffix(header, "\n")
+		fields := strings.Fields(header)
+		if len(fields) == 2 && fields[1] == "missing" {
+			continue
+		}
+		if len(fields) != 3 {
+			return nil, errors.Errorf(ctx, "malformed cat-file header: %q", header)
+		}
+		size, parseErr := strconv.Atoi(fields[2])
+		if parseErr != nil {
+			return nil, errors.Wrapf(ctx, parseErr, "parse cat-file size %q", fields[2])
+		}
+		content := make([]byte, size)
+		if _, readErr := io.ReadFull(reader, content); readErr != nil {
+			return nil, errors.Wrapf(ctx, readErr, "read cat-file content for %s", sha)
+		}
+		if _, readErr := reader.ReadByte(); readErr != nil {
+			return nil, errors.Wrapf(ctx, readErr, "read cat-file terminator for %s", sha)
+		}
+		result[sha] = content
+	}
+	return result, nil
+}
+
+// archiveDirPrefix returns the slash-separated repository prefix for dir.
+func archiveDirPrefix(dir string) string {
+	trimmed := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(dir), "./"), "/")
+	if trimmed == "" || trimmed == "." {
+		return ""
+	}
+	return trimmed + "/"
+}
+
+// archivePageName returns the page stem when entryPath is exactly one segment
+// below the tasks directory and ends in .md.
+func archivePageName(tasksPrefix, entryPath string) string {
+	if !strings.HasPrefix(entryPath, tasksPrefix) {
+		return ""
+	}
+	rest := entryPath[len(tasksPrefix):]
+	if rest == "" || strings.Contains(rest, "/") || !strings.HasSuffix(rest, ".md") {
+		return ""
+	}
+	return strings.TrimSuffix(rest, ".md")
+}
+
+// isTopLevelTaskPath reports whether entryPath is a valid top-level task page
+// path directly under the tasks directory.
+func isTopLevelTaskPath(tasksPrefix, entryPath string) bool {
+	name := archivePageName(tasksPrefix, entryPath)
+	return name != "" && name != "." && name != ".."
+}

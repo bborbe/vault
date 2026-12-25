@@ -1,0 +1,378 @@
+// Copyright (c) 2026 Benjamin Borbe All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ops
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/bborbe/errors"
+	libtime "github.com/bborbe/time"
+)
+
+//counterfeiter:generate -o ../../mocks/archive-git-runner.go --fake-name ArchiveGitRunner . ArchiveGitRunner
+
+// ArchiveGitRunner runs git with a literal argv (never through a shell).
+// dir is the working directory; env is appended to os.Environ(); stdin is
+// passed to the command. stdout and stderr are returned separately even on
+// error. The command must use exec.CommandContext so ctx cancellation kills it.
+type ArchiveGitRunner interface {
+	Run(
+		ctx context.Context,
+		dir string,
+		env []string,
+		stdin []byte,
+		args ...string,
+	) (stdout []byte, stderr []byte, err error)
+}
+
+// NewExecArchiveGitRunner returns the real git runner.
+func NewExecArchiveGitRunner() ArchiveGitRunner {
+	return &execArchiveGitRunner{}
+}
+
+type execArchiveGitRunner struct{}
+
+// Run executes git with the literal argv in args. It never invokes a shell.
+func (r *execArchiveGitRunner) Run(
+	ctx context.Context,
+	dir string,
+	env []string,
+	stdin []byte,
+	args ...string,
+) ([]byte, []byte, error) {
+	cmd := exec.CommandContext(ctx, "git", args...) //#nosec G204 -- literal argv, never a shell
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), env...)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	return stdout.Bytes(), stderr.Bytes(), err
+}
+
+// ArchiveCleanupOptions configures one archive cleanup run.
+type ArchiveCleanupOptions struct {
+	VaultPath         string
+	VaultName         string
+	TasksDir          string
+	GoalsDir          string
+	TopicsDir         string
+	Enabled           bool
+	AfterDays         int
+	DryRun            bool
+	MaxPagesPerCommit int
+	MaxPagesPerRun    int
+	MaxAttempts       int
+	// CacheRoot is the base archive cache directory; the cache clone lives at
+	// <CacheRoot>/<VaultName>. Empty means the default base:
+	// $XDG_CACHE_HOME/vault-cli/archive when XDG_CACHE_HOME is non-empty,
+	// otherwise $HOME/.cache/vault-cli/archive.
+	CacheRoot string
+}
+
+// ArchiveMove is one page move. From and To are relative to tasks_dir.
+type ArchiveMove struct {
+	Name       string `json:"name"`
+	From       string `json:"from"`
+	To         string `json:"to"`
+	FinishDate string `json:"finish_date"`
+}
+
+// ArchiveSkipped reports a page the run could not place.
+type ArchiveSkipped struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+// ArchiveCleanupResult is the structured outcome of one run.
+type ArchiveCleanupResult struct {
+	Enabled        bool             `json:"enabled"`
+	DryRun         bool             `json:"dry_run"`
+	Moved          int              `json:"moved"`
+	Pushes         int              `json:"pushes"`
+	Attempts       int              `json:"attempts"`
+	ElapsedSeconds float64          `json:"elapsed_seconds"`
+	Moves          []ArchiveMove    `json:"moves,omitempty"`
+	Skipped        []ArchiveSkipped `json:"skipped,omitempty"`
+	// Kept lists eligible pages that stay live because an open task, goal or
+	// topic names them in blocked_by or goals. It is informational and does not
+	// make the run exit 1.
+	Kept []ArchiveSkipped `json:"kept,omitempty"`
+}
+
+//counterfeiter:generate -o ../../mocks/archive-cleanup-operation.go --fake-name ArchiveCleanupOperation . ArchiveCleanupOperation
+
+// ArchiveCleanupOperation moves eligible finished task pages into dated archive folders.
+type ArchiveCleanupOperation interface {
+	Execute(ctx context.Context, options ArchiveCleanupOptions) (ArchiveCleanupResult, error)
+}
+
+// NewArchiveCleanupOperation creates the operation. currentDateTime supplies
+// "now" for eligibility; git runs through the injected runner.
+func NewArchiveCleanupOperation(
+	currentDateTime libtime.CurrentDateTime,
+	git ArchiveGitRunner,
+) ArchiveCleanupOperation {
+	return &archiveCleanupOperation{
+		currentDateTime: currentDateTime,
+		git:             git,
+	}
+}
+
+type archiveCleanupOperation struct {
+	currentDateTime libtime.CurrentDateTime
+	git             ArchiveGitRunner
+}
+
+// Execute runs one archive cleanup. A disabled vault does nothing and touches
+// no repository. An enabled vault fetches the remote branch into its own cache
+// clone and never mutates the operator's vault checkout.
+func (o *archiveCleanupOperation) Execute(
+	ctx context.Context,
+	options ArchiveCleanupOptions,
+) (ArchiveCleanupResult, error) {
+	if !options.Enabled {
+		return ArchiveCleanupResult{Enabled: false}, nil
+	}
+
+	if err := validateArchiveCleanupOptions(ctx, options); err != nil {
+		return ArchiveCleanupResult{}, err
+	}
+
+	now := o.currentDateTime.Now().Time()
+	started := now
+
+	branch, cloneDir, err := o.archivePrepareCache(ctx, options)
+	if err != nil {
+		return ArchiveCleanupResult{}, err
+	}
+	head, err := o.fetchBranch(ctx, cloneDir, branch)
+	if err != nil {
+		return ArchiveCleanupResult{}, errors.Wrapf(ctx, err, "fetch origin %s", branch)
+	}
+	snapshot, err := o.readSnapshot(ctx, cloneDir, head, options.TasksDir, options.GoalsDir)
+	if err != nil {
+		return ArchiveCleanupResult{}, err
+	}
+	eligible, kept, err := o.evaluateEligible(ctx, cloneDir, snapshot, nil, options, now)
+	if err != nil {
+		return ArchiveCleanupResult{}, err
+	}
+	if len(eligible) > options.MaxPagesPerRun {
+		eligible = eligible[:options.MaxPagesPerRun]
+	}
+
+	result := ArchiveCleanupResult{
+		Enabled: true,
+		DryRun:  options.DryRun,
+		Kept:    kept,
+	}
+	if options.DryRun {
+		moves, buildErr := o.archiveBuildMoves(ctx, options.TasksDir, eligible)
+		if buildErr != nil {
+			return ArchiveCleanupResult{}, buildErr
+		}
+		result.Moves = moves
+		result.ElapsedSeconds = time.Since(started).Seconds()
+		return result, nil
+	}
+	if err := o.archiveProcessBatches(
+		ctx, &result, options, cloneDir, branch, snapshot, eligible, now,
+	); err != nil {
+		return ArchiveCleanupResult{}, err
+	}
+	result.ElapsedSeconds = time.Since(started).Seconds()
+	return result, nil
+}
+
+// validateArchiveCleanupOptions rejects invalid option values before any git
+// command runs.
+func validateArchiveCleanupOptions(
+	ctx context.Context,
+	options ArchiveCleanupOptions,
+) error {
+	if options.AfterDays < 1 {
+		return errors.Errorf(ctx, "archive.after_days must be at least 1")
+	}
+	if options.MaxPagesPerCommit < 1 {
+		return errors.Errorf(ctx, "--max-pages-per-commit must be at least 1")
+	}
+	if options.MaxPagesPerRun < 1 {
+		return errors.Errorf(ctx, "--max-pages-per-run must be at least 1")
+	}
+	if options.MaxAttempts < 1 {
+		return errors.Errorf(ctx, "--max-attempts must be at least 1")
+	}
+	return nil
+}
+
+// gitConfigGet reads a git config value from dir. The only mutating-safe use
+// against the vault checkout: read-only `config --get`.
+func (o *archiveCleanupOperation) gitConfigGet(
+	ctx context.Context,
+	dir string,
+	key string,
+) (string, error) {
+	stdout, stderr, err := o.git.Run(ctx, dir, nil, nil, "config", "--get", key)
+	if err != nil {
+		return "", errors.Wrapf(
+			ctx,
+			err,
+			"git config --get %s: %s",
+			key,
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	return strings.TrimSpace(string(stdout)), nil
+}
+
+// gitRevParseBranch reads the checkout's current branch name. A detached HEAD
+// is an error.
+func (o *archiveCleanupOperation) gitRevParseBranch(
+	ctx context.Context,
+	dir string,
+) (string, error) {
+	stdout, stderr, err := o.git.Run(ctx, dir, nil, nil, "rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		return "", errors.Wrapf(
+			ctx,
+			err,
+			"git rev-parse --abbrev-ref HEAD: %s",
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	branch := strings.TrimSpace(string(stdout))
+	if branch == "" || branch == "HEAD" {
+		return "", errors.Errorf(ctx, "vault checkout is on a detached HEAD")
+	}
+	return branch, nil
+}
+
+// resolveCacheCloneDir returns the per-vault cache clone directory.
+func (o *archiveCleanupOperation) resolveCacheCloneDir(
+	ctx context.Context,
+	options ArchiveCleanupOptions,
+) (string, error) {
+	base, err := o.resolveCacheBase(ctx, options.CacheRoot)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, options.VaultName), nil
+}
+
+// resolveCacheBase returns cacheRoot when non-empty, otherwise the default
+// archive cache base under XDG_CACHE_HOME or the user's home directory.
+func (o *archiveCleanupOperation) resolveCacheBase(
+	ctx context.Context,
+	cacheRoot string,
+) (string, error) {
+	if cacheRoot != "" {
+		return cacheRoot, nil
+	}
+	if xdg := os.Getenv("XDG_CACHE_HOME"); xdg != "" {
+		return filepath.Join(xdg, "vault-cli", "archive"), nil
+	}
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return "", errors.Wrap(ctx, err, "get home directory")
+	}
+	return filepath.Join(homeDir, ".cache", "vault-cli", "archive"), nil
+}
+
+// ensureCacheClone creates the bare cache clone when absent and points its
+// origin at remoteURL.
+func (o *archiveCleanupOperation) ensureCacheClone(
+	ctx context.Context,
+	cloneDir string,
+	remoteURL string,
+) error {
+	if err := os.MkdirAll(cloneDir, 0700); err != nil {
+		return errors.Wrapf(ctx, err, "create cache dir %s", cloneDir)
+	}
+	if _, err := os.Stat(filepath.Join(cloneDir, "HEAD")); os.IsNotExist(err) {
+		if _, stderr, runErr := o.git.Run(ctx, cloneDir, nil, nil, "init", "--bare"); runErr != nil {
+			return errors.Wrapf(
+				ctx,
+				runErr,
+				"git init --bare: %s",
+				strings.TrimSpace(string(stderr)),
+			)
+		}
+		if _, stderr, runErr := o.git.Run(
+			ctx, cloneDir, nil, nil, "remote", "add", "origin", remoteURL,
+		); runErr != nil {
+			return errors.Wrapf(
+				ctx,
+				runErr,
+				"git remote add origin: %s",
+				strings.TrimSpace(string(stderr)),
+			)
+		}
+		return nil
+	}
+	if _, _, err := o.git.Run(ctx, cloneDir, nil, nil, "remote", "get-url", "origin"); err != nil {
+		if _, stderr, addErr := o.git.Run(
+			ctx, cloneDir, nil, nil, "remote", "add", "origin", remoteURL,
+		); addErr != nil {
+			return errors.Wrapf(
+				ctx,
+				addErr,
+				"git remote add origin: %s",
+				strings.TrimSpace(string(stderr)),
+			)
+		}
+		return nil
+	}
+	if _, stderr, setErr := o.git.Run(
+		ctx, cloneDir, nil, nil, "remote", "set-url", "origin", remoteURL,
+	); setErr != nil {
+		return errors.Wrapf(
+			ctx,
+			setErr,
+			"git remote set-url origin: %s",
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	return nil
+}
+
+// fetchBranch fetches branch from origin into the cache clone and returns the
+// fetched head commit SHA.
+func (o *archiveCleanupOperation) fetchBranch(
+	ctx context.Context,
+	cloneDir string,
+	branch string,
+) (string, error) {
+	if _, stderr, err := o.git.Run(
+		ctx, cloneDir, nil, nil, "fetch", "origin", branch,
+	); err != nil {
+		return "", errors.Wrapf(
+			ctx,
+			err,
+			"git fetch origin %s: %s",
+			branch,
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, "rev-parse", "FETCH_HEAD")
+	if err != nil {
+		return "", errors.Wrapf(
+			ctx,
+			err,
+			"git rev-parse FETCH_HEAD: %s",
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	return strings.TrimSpace(string(stdout)), nil
+}

@@ -1,0 +1,235 @@
+// Copyright (c) 2026 Benjamin Borbe All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ops_test
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	libtime "github.com/bborbe/time"
+
+	"github.com/bborbe/vault/pkg/ops"
+)
+
+type archiveGitCall struct {
+	dir   string
+	args  []string
+	env   []string
+	stdin []byte
+}
+
+type recordingArchiveGitRunner struct {
+	inner ops.ArchiveGitRunner
+	calls []archiveGitCall
+}
+
+func (r *recordingArchiveGitRunner) Run(
+	ctx context.Context,
+	dir string,
+	env []string,
+	stdin []byte,
+	args ...string,
+) ([]byte, []byte, error) {
+	copied := append([]string(nil), args...)
+	copiedEnv := append([]string(nil), env...)
+	copiedStdin := append([]byte(nil), stdin...)
+	r.calls = append(r.calls, archiveGitCall{
+		dir:   dir,
+		args:  copied,
+		env:   copiedEnv,
+		stdin: copiedStdin,
+	})
+	return r.inner.Run(ctx, dir, env, stdin, args...)
+}
+
+func archiveRunGit(ctx context.Context, dir string, args ...string) string {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(
+		os.Environ(),
+		"GIT_AUTHOR_NAME=Test",
+		"GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=Test",
+		"GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	out, err := cmd.CombinedOutput()
+	Expect(err).To(BeNil(), "git %v: %s", args, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+type archiveFixture struct {
+	remoteDir   string
+	checkoutDir string
+	cacheRoot   string
+}
+
+func newArchiveFixture(ctx context.Context) archiveFixture {
+	tempDir, err := os.MkdirTemp("", "vault-cli-archive-ops-test-*")
+	Expect(err).To(BeNil())
+	DeferCleanup(func() { _ = os.RemoveAll(tempDir) })
+
+	remoteDir := filepath.Join(tempDir, "remote.git")
+	checkoutDir := filepath.Join(tempDir, "checkout")
+	cacheRoot := filepath.Join(tempDir, "cache")
+
+	Expect(os.MkdirAll(remoteDir, 0750)).To(Succeed())
+	archiveRunGit(ctx, remoteDir, "init", "--bare", "-b", "main")
+
+	Expect(os.MkdirAll(checkoutDir, 0750)).To(Succeed())
+	archiveRunGit(ctx, checkoutDir, "init", "-b", "main")
+	Expect(os.WriteFile(filepath.Join(checkoutDir, "README.md"), []byte("hi\n"), 0600)).
+		To(Succeed())
+	archiveRunGit(ctx, checkoutDir, "add", "README.md")
+	archiveRunGit(ctx, checkoutDir, "commit", "-m", "initial")
+	archiveRunGit(ctx, checkoutDir, "remote", "add", "origin", remoteDir)
+	archiveRunGit(ctx, checkoutDir, "push", "-u", "origin", "main")
+
+	return archiveFixture{
+		remoteDir:   remoteDir,
+		checkoutDir: checkoutDir,
+		cacheRoot:   cacheRoot,
+	}
+}
+
+func archiveOptions(fixture archiveFixture) ops.ArchiveCleanupOptions {
+	return ops.ArchiveCleanupOptions{
+		VaultPath:         fixture.checkoutDir,
+		VaultName:         "test",
+		TasksDir:          "Tasks",
+		GoalsDir:          "Goals",
+		Enabled:           true,
+		AfterDays:         7,
+		MaxPagesPerCommit: 200,
+		MaxPagesPerRun:    1000,
+		MaxAttempts:       5,
+		CacheRoot:         fixture.cacheRoot,
+	}
+}
+
+var _ = Describe("Archive cleanup operation", func() {
+	var (
+		ctx     context.Context
+		fixture archiveFixture
+		runner  *recordingArchiveGitRunner
+		op      ops.ArchiveCleanupOperation
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		fixture = newArchiveFixture(ctx)
+		runner = &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner()}
+		op = ops.NewArchiveCleanupOperation(libtime.NewCurrentDateTime(), runner)
+	})
+
+	Context("Archive disabled options", func() {
+		It("Archive disabled run touches nothing", func() {
+			options := archiveOptions(fixture)
+			options.Enabled = false
+
+			result, err := op.Execute(ctx, options)
+			Expect(err).To(BeNil())
+			Expect(result.Enabled).To(BeFalse())
+			Expect(runner.calls).To(BeEmpty())
+		})
+	})
+
+	Context("Archive enabled dry run", func() {
+		It("Archive enabled dry run fetches into cache clone and leaves checkout untouched", func() {
+			beforeStatus := archiveRunGit(ctx, fixture.checkoutDir, "status", "--porcelain")
+			beforeLog := archiveRunGit(ctx, fixture.checkoutDir, "log", "--oneline")
+			beforeRemoteLog := archiveRunGit(ctx, fixture.remoteDir, "log", "--oneline")
+
+			options := archiveOptions(fixture)
+			options.DryRun = true
+
+			result, err := op.Execute(ctx, options)
+			Expect(err).To(BeNil())
+			Expect(result.Enabled).To(BeTrue())
+			Expect(result.DryRun).To(BeTrue())
+			Expect(result.Moved).To(Equal(0))
+			Expect(result.Pushes).To(Equal(0))
+			Expect(result.Attempts).To(Equal(0))
+
+			cloneDir := filepath.Join(fixture.cacheRoot, "test")
+			info, statErr := os.Stat(cloneDir)
+			Expect(statErr).To(BeNil())
+			Expect(info.IsDir()).To(BeTrue())
+
+			for _, call := range runner.calls {
+				if call.dir == fixture.checkoutDir {
+					Expect(archiveIsReadOnlyCall(call.args)).To(BeTrue(), "args: %v", call.args)
+				}
+				for _, arg := range call.args {
+					Expect(arg).NotTo(Equal("reset"))
+					Expect(arg).NotTo(Equal("checkout"))
+					Expect(arg).NotTo(Equal("clean"))
+				}
+			}
+
+			Expect(archiveRunGit(ctx, fixture.checkoutDir, "status", "--porcelain")).
+				To(Equal(beforeStatus))
+			Expect(archiveRunGit(ctx, fixture.checkoutDir, "log", "--oneline")).
+				To(Equal(beforeLog))
+			Expect(archiveRunGit(ctx, fixture.remoteDir, "log", "--oneline")).
+				To(Equal(beforeRemoteLog))
+		})
+	})
+
+	Context("Archive option validation", func() {
+		It("Archive rejects after_days zero", func() {
+			options := archiveOptions(fixture)
+			options.AfterDays = 0
+			_, err := op.Execute(ctx, options)
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("after_days"))
+			Expect(runner.calls).To(BeEmpty())
+		})
+
+		It("Archive rejects max pages per commit zero", func() {
+			options := archiveOptions(fixture)
+			options.MaxPagesPerCommit = 0
+			_, err := op.Execute(ctx, options)
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("max-pages-per-commit"))
+			Expect(runner.calls).To(BeEmpty())
+		})
+
+		It("Archive rejects max pages per run zero", func() {
+			options := archiveOptions(fixture)
+			options.MaxPagesPerRun = 0
+			_, err := op.Execute(ctx, options)
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("max-pages-per-run"))
+			Expect(runner.calls).To(BeEmpty())
+		})
+
+		It("Archive rejects max attempts zero", func() {
+			options := archiveOptions(fixture)
+			options.MaxAttempts = 0
+			_, err := op.Execute(ctx, options)
+			Expect(err).NotTo(BeNil())
+			Expect(err.Error()).To(ContainSubstring("max-attempts"))
+			Expect(runner.calls).To(BeEmpty())
+		})
+	})
+})
+
+// archiveIsReadOnlyCall reports whether args is one of the two read-only
+// subcommands permitted against the vault checkout.
+func archiveIsReadOnlyCall(args []string) bool {
+	if len(args) >= 2 && args[0] == "config" && args[1] == "--get" {
+		return true
+	}
+	return len(args) == 3 &&
+		args[0] == "rev-parse" &&
+		args[1] == "--abbrev-ref" &&
+		args[2] == "HEAD"
+}
