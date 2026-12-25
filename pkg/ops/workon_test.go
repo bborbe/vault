@@ -122,12 +122,14 @@ var _ = Describe("WorkOnOperation", func() {
 		It("marks task as in_progress", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 
 		It("sets assignee correctly", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Assignee()).To(Equal(assignee))
 		})
 
@@ -152,6 +154,7 @@ var _ = Describe("WorkOnOperation", func() {
 			// The metrics entry lands in the pre-spawn persist write: write 0 is
 			// Execute's status/assignee/phase write, write 1 is the pre-spawn persist.
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(1)
+			expectWriteTaskVaultPath(mockTaskStorage, 1, vaultPath)
 			Expect(writtenTask.MetricsSessions()).To(HaveLen(1))
 			Expect(writtenTask.MetricsSessions()[0].SessionID).To(Equal(pinnedSessionID))
 			Expect(writtenTask.MetricsSessions()[0].StartedAt).To(Equal(
@@ -204,6 +207,7 @@ var _ = Describe("WorkOnOperation", func() {
 		It("preserves the existing assignee", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Assignee()).To(Equal(assignee))
 		})
 
@@ -231,6 +235,7 @@ var _ = Describe("WorkOnOperation", func() {
 		It("preserves the other user's assignment", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Assignee()).To(Equal(otherUser))
 		})
 
@@ -243,6 +248,7 @@ var _ = Describe("WorkOnOperation", func() {
 		It("still marks the task in_progress (status is independent of assignee)", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 	})
@@ -304,6 +310,7 @@ var _ = Describe("WorkOnOperation", func() {
 		It("No-anchor run records nothing", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.MetricsSessions()).To(BeNil())
 		})
 	})
@@ -374,6 +381,7 @@ var _ = Describe("WorkOnOperation", func() {
 		It("Cached run appends and preserves", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(2))
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(1)
+			expectWriteTaskVaultPath(mockTaskStorage, 1, vaultPath)
 			Expect(writtenTask.MetricsSessions()).To(HaveLen(2))
 			// Entry 0 is the pre-existing entry, byte-identical and untouched.
 			Expect(writtenTask.MetricsSessions()[0].SessionID).To(Equal("first-session"))
@@ -417,6 +425,7 @@ var _ = Describe("WorkOnOperation", func() {
 		It("still marks task as in_progress", func() {
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 		})
 	})
@@ -621,6 +630,7 @@ var _ = Describe("WorkOnOperation", func() {
 			It("still marks task as in_progress", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			})
 		})
@@ -637,6 +647,7 @@ var _ = Describe("WorkOnOperation", func() {
 			It("still marks task as in_progress", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			})
 		})
@@ -655,6 +666,7 @@ var _ = Describe("WorkOnOperation", func() {
 			It("still marks task as in_progress", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			})
 		})
@@ -814,6 +826,7 @@ var _ = Describe("WorkOnOperation", func() {
 			It("sets phase to planning", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Phase()).NotTo(BeNil())
 				Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhasePlanning))
 			})
@@ -835,6 +848,7 @@ var _ = Describe("WorkOnOperation", func() {
 			It("sets phase to planning", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Phase()).NotTo(BeNil())
 				Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhasePlanning))
 			})
@@ -900,6 +914,7 @@ var _ = Describe("WorkOnOperation", func() {
 				It("advances the phase to planning", func() {
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.Phase()).NotTo(BeNil())
 					Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhasePlanning))
 				})
@@ -907,6 +922,7 @@ var _ = Describe("WorkOnOperation", func() {
 				It("writes no approval fields", func() {
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.GetString("approved_by")).To(BeEmpty())
 					Expect(writtenTask.GetString("approved_at")).To(BeEmpty())
 				})
@@ -960,6 +976,7 @@ var _ = Describe("WorkOnOperation", func() {
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhasePlanning))
 			})
 		})
@@ -1058,6 +1075,7 @@ var _ = Describe("WorkOnOperation", func() {
 			It("leaves the phase at planning", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Phase()).NotTo(BeNil())
 				Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhasePlanning))
 			})
@@ -1065,6 +1083,7 @@ var _ = Describe("WorkOnOperation", func() {
 			It("still promotes status to in_progress", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			})
 		})
@@ -1085,6 +1104,7 @@ var _ = Describe("WorkOnOperation", func() {
 			It("leaves phase unchanged", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(BeNumerically(">=", 1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Phase()).NotTo(BeNil())
 				Expect(*writtenTask.Phase()).To(Equal(domain.TaskPhaseInProgress))
 			})
@@ -1116,6 +1136,7 @@ var _ = Describe("WorkOnOperation", func() {
 
 		It("does not append a metrics entry when the pre-spawn re-read fails", func() {
 			_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(writtenTask.MetricsSessions()).To(BeNil())
 		})
 	})

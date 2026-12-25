@@ -70,12 +70,14 @@ var _ = Describe("DeferOperation", func() {
 			It("promotes status from next (todo alias) to in_progress", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 			})
 
 			It("sets defer_date to 7 days from now", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.DeferDate()).NotTo(BeNil())
 				expected := libtimetest.ParseDateTime("2026-03-03T12:00:00Z").
 					Time().
@@ -98,6 +100,7 @@ var _ = Describe("DeferOperation", func() {
 			It("sets defer_date to 1 day from now", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.DeferDate()).NotTo(BeNil())
 				expected := libtimetest.ParseDateTime("2026-03-03T12:00:00Z").
 					Time().
@@ -120,6 +123,7 @@ var _ = Describe("DeferOperation", func() {
 			It("sets defer_date to next Monday", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.DeferDate()).NotTo(BeNil())
 				Expect(writtenTask.DeferDate().Time().Weekday()).To(Equal(time.Monday))
 				Expect(
@@ -142,6 +146,7 @@ var _ = Describe("DeferOperation", func() {
 			It("sets defer_date to specified date", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.DeferDate()).NotTo(BeNil())
 				expected := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 				actual := writtenTask.DeferDate().Time()
@@ -161,6 +166,7 @@ var _ = Describe("DeferOperation", func() {
 			It("sets defer_date with time component", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.DeferDate()).NotTo(BeNil())
 				loc := time.FixedZone("CET", 3600)
 				expected := time.Date(2026, 12, 31, 16, 0, 0, 0, loc)
@@ -184,6 +190,7 @@ var _ = Describe("DeferOperation", func() {
 			It("preserves time and adds 1 day", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.DeferDate()).NotTo(BeNil())
 				loc := time.FixedZone("CET", 3600)
 				expected := time.Date(2026, 3, 5, 16, 0, 0, 0, loc)
@@ -206,6 +213,7 @@ var _ = Describe("DeferOperation", func() {
 			It("stays date-only, adds 1 day", func() {
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.DeferDate()).NotTo(BeNil())
 				// Date-only: no time preservation, just date arithmetic from now
 				resultUTC := writtenTask.DeferDate().Time().UTC()
@@ -236,6 +244,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 				})
 
@@ -243,6 +252,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.DeferDate()).NotTo(BeNil())
 					Expect(writtenTask.DeferDate().Time()).To(Equal(expectedDeferDate()))
 				})
@@ -267,6 +277,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 				})
 
@@ -274,6 +285,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.DeferDate()).NotTo(BeNil())
 					Expect(writtenTask.DeferDate().Time()).To(Equal(expectedDeferDate()))
 				})
@@ -298,6 +310,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.Status()).To(Equal(domain.TaskStatusInProgress))
 					// Byte-level check: raw frontmatter key is exactly "in_progress"
 					Expect(writtenTask.GetString("status")).To(Equal("in_progress"))
@@ -307,6 +320,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.DeferDate()).NotTo(BeNil())
 					Expect(writtenTask.DeferDate().Time()).To(Equal(expectedDeferDate()))
 				})
@@ -326,6 +340,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.Status()).To(Equal(domain.TaskStatusCompleted))
 					// Byte-level check: raw frontmatter key is exactly "completed"
 					Expect(writtenTask.GetString("status")).To(Equal("completed"))
@@ -346,6 +361,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.Status()).To(Equal(domain.TaskStatusAborted))
 					// Byte-level check: raw frontmatter key is exactly "aborted"
 					Expect(writtenTask.GetString("status")).To(Equal("aborted"))
@@ -366,6 +382,7 @@ var _ = Describe("DeferOperation", func() {
 					Expect(err).To(BeNil())
 					Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 					_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+					expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 					Expect(writtenTask.Status()).To(Equal(domain.TaskStatusHold))
 					// Byte-level check: raw frontmatter key is exactly "hold"
 					Expect(writtenTask.GetString("status")).To(Equal("hold"))
@@ -769,6 +786,7 @@ No section headings.
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.PlannedDate()).To(BeNil())
 			})
 		})
@@ -787,6 +805,7 @@ No section headings.
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.PlannedDate()).NotTo(BeNil())
 				expected := libtimetest.ParseDateTime("2026-03-03T12:00:00Z").
 					Time().
@@ -807,6 +826,7 @@ No section headings.
 				Expect(err).To(BeNil())
 				Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 				_, _, writtenTask := mockTaskStorage.WriteTaskArgsForCall(0)
+				expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 				Expect(writtenTask.PlannedDate()).To(BeNil())
 			})
 		})

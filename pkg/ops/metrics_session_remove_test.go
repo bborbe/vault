@@ -73,6 +73,7 @@ var _ = Describe("RemoveMetricsSessionOperation", func() {
 		Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 
 		_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		expectWriteTaskVaultPath(mockTaskStorage, 0, "/vault")
 		Expect(written.MetricsSessions()).To(HaveLen(1))
 		Expect(written.MetricsSessions()[0].SessionID).To(Equal(sessionB))
 		Expect(written.MetricsSessions()[0].StartedAt).To(Equal(startB))

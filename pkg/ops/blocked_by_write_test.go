@@ -47,6 +47,7 @@ var _ = Describe("blocked_by list write path", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 			_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(written.BlockedBy()).To(Equal(expected))
 		},
 		Entry(
@@ -102,6 +103,7 @@ var _ = Describe("blocked_by list write path", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 			_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(written.BlockedBy()).To(Equal(expected))
 		},
 		Entry(
@@ -124,6 +126,7 @@ var _ = Describe("blocked_by list write path", func() {
 		Expect(err).To(BeNil())
 		Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 		_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+		expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 		Expect(written.Get("blocked_by")).To(BeNil())
 		Expect(written.BlockedBy()).To(BeEmpty())
 	})
@@ -235,6 +238,7 @@ var _ = Describe("blocked_by list write path", func() {
 			Expect(err).To(BeNil())
 			Expect(mockTaskStorage.WriteTaskCallCount()).To(Equal(1))
 			_, _, written := mockTaskStorage.WriteTaskArgsForCall(0)
+			expectWriteTaskVaultPath(mockTaskStorage, 0, vaultPath)
 			Expect(written.BlockedBy()).To(Equal([]string{"[[Blocker B]]"}))
 		},
 		Entry("empty scalar", ""),

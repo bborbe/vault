@@ -82,6 +82,19 @@ type TaskStorage struct {
 	writeTaskReturnsOnCall map[int]struct {
 		result1 error
 	}
+	WriteTaskInPlaceStub        func(context.Context, string, *domain.Task) error
+	writeTaskInPlaceMutex       sync.RWMutex
+	writeTaskInPlaceArgsForCall []struct {
+		arg1 context.Context
+		arg2 string
+		arg3 *domain.Task
+	}
+	writeTaskInPlaceReturns struct {
+		result1 error
+	}
+	writeTaskInPlaceReturnsOnCall map[int]struct {
+		result1 error
+	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
 }
@@ -409,6 +422,69 @@ func (fake *TaskStorage) WriteTaskReturnsOnCall(i int, result1 error) {
 		})
 	}
 	fake.writeTaskReturnsOnCall[i] = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *TaskStorage) WriteTaskInPlace(arg1 context.Context, arg2 string, arg3 *domain.Task) error {
+	fake.writeTaskInPlaceMutex.Lock()
+	ret, specificReturn := fake.writeTaskInPlaceReturnsOnCall[len(fake.writeTaskInPlaceArgsForCall)]
+	fake.writeTaskInPlaceArgsForCall = append(fake.writeTaskInPlaceArgsForCall, struct {
+		arg1 context.Context
+		arg2 string
+		arg3 *domain.Task
+	}{arg1, arg2, arg3})
+	stub := fake.WriteTaskInPlaceStub
+	fakeReturns := fake.writeTaskInPlaceReturns
+	fake.recordInvocation("WriteTaskInPlace", []interface{}{arg1, arg2, arg3})
+	fake.writeTaskInPlaceMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2, arg3)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *TaskStorage) WriteTaskInPlaceCallCount() int {
+	fake.writeTaskInPlaceMutex.RLock()
+	defer fake.writeTaskInPlaceMutex.RUnlock()
+	return len(fake.writeTaskInPlaceArgsForCall)
+}
+
+func (fake *TaskStorage) WriteTaskInPlaceCalls(stub func(context.Context, string, *domain.Task) error) {
+	fake.writeTaskInPlaceMutex.Lock()
+	defer fake.writeTaskInPlaceMutex.Unlock()
+	fake.WriteTaskInPlaceStub = stub
+}
+
+func (fake *TaskStorage) WriteTaskInPlaceArgsForCall(i int) (context.Context, string, *domain.Task) {
+	fake.writeTaskInPlaceMutex.RLock()
+	defer fake.writeTaskInPlaceMutex.RUnlock()
+	argsForCall := fake.writeTaskInPlaceArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+}
+
+func (fake *TaskStorage) WriteTaskInPlaceReturns(result1 error) {
+	fake.writeTaskInPlaceMutex.Lock()
+	defer fake.writeTaskInPlaceMutex.Unlock()
+	fake.WriteTaskInPlaceStub = nil
+	fake.writeTaskInPlaceReturns = struct {
+		result1 error
+	}{result1}
+}
+
+func (fake *TaskStorage) WriteTaskInPlaceReturnsOnCall(i int, result1 error) {
+	fake.writeTaskInPlaceMutex.Lock()
+	defer fake.writeTaskInPlaceMutex.Unlock()
+	fake.WriteTaskInPlaceStub = nil
+	if fake.writeTaskInPlaceReturnsOnCall == nil {
+		fake.writeTaskInPlaceReturnsOnCall = make(map[int]struct {
+			result1 error
+		})
+	}
+	fake.writeTaskInPlaceReturnsOnCall[i] = struct {
 		result1 error
 	}{result1}
 }

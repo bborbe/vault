@@ -25,6 +25,9 @@ import (
 
 type taskStorage struct {
 	*baseStorage
+	// removeFile is os.Remove in production; tests inject it to model a
+	// concurrent cleanup removing the archive copy between write and remove.
+	removeFile func(path string) error
 }
 
 // ReadTask reads a task from a markdown file.
@@ -112,6 +115,26 @@ func (t *taskStorage) findTaskByIdentifier(
 // overwritten) and its archived copy is removed afterwards, leaving exactly one
 // copy at the live path.
 func (t *taskStorage) WriteTask(ctx context.Context, vaultPath string, task *domain.Task) error {
+	return t.writeTask(ctx, vaultPath, task, true)
+}
+
+// WriteTaskInPlace writes the task at its existing FilePath without moving an
+// archived page back to the live folder. Maintenance writes use it so they never
+// reopen archived pages.
+func (t *taskStorage) WriteTaskInPlace(
+	ctx context.Context,
+	vaultPath string,
+	task *domain.Task,
+) error {
+	return t.writeTask(ctx, vaultPath, task, false)
+}
+
+func (t *taskStorage) writeTask(
+	ctx context.Context,
+	vaultPath string,
+	task *domain.Task,
+	moveBack bool,
+) error {
 	if task.TaskIdentifier() == "" {
 		task.SetTaskIdentifier(uuid.New().String())
 	}
@@ -123,17 +146,14 @@ func (t *taskStorage) WriteTask(ctx context.Context, vaultPath string, task *dom
 	if err != nil {
 		return errors.Wrap(ctx, err, "serialize frontmatter")
 	}
-	livePath, moveBack, err := archiveMoveBackPath(
-		ctx, vaultPath, task.FilePath, t.config.TasksDir,
-	)
-	if err != nil {
-		return errors.Wrapf(ctx, err, "resolve live path for archived task %s", task.FilePath)
-	}
 	if moveBack {
-		if err := writeArchivedTaskBack(ctx, task, livePath, []byte(content)); err != nil {
-			return errors.Wrapf(ctx, err, "write archived task back to %s", livePath)
+		archived, moveErr := t.writeArchivedIfNeeded(ctx, vaultPath, task, []byte(content))
+		if moveErr != nil {
+			return moveErr
 		}
-		return nil
+		if archived {
+			return nil
+		}
 	}
 	if err := os.WriteFile(task.FilePath, []byte(content), 0600); err != nil { //#nosec G306 -- task files require 0600
 		return errors.Wrapf(ctx, err, "write file %s", task.FilePath)
@@ -142,10 +162,37 @@ func (t *taskStorage) WriteTask(ctx context.Context, vaultPath string, task *dom
 	return nil
 }
 
+// writeArchivedIfNeeded writes an archived task back to its live path and
+// reports true; a live task is left for the caller to write in place.
+func (t *taskStorage) writeArchivedIfNeeded(
+	ctx context.Context,
+	vaultPath string,
+	task *domain.Task,
+	content []byte,
+) (bool, error) {
+	livePath, archived, err := archiveMoveBackPath(
+		ctx, vaultPath, task.FilePath, t.config.TasksDir,
+	)
+	if err != nil {
+		return false, errors.Wrapf(ctx, err, "resolve live path for archived task %s", task.FilePath)
+	}
+	if !archived {
+		return false, nil
+	}
+	if err := t.writeArchivedTaskBack(ctx, task, livePath, content); err != nil {
+		return false, errors.Wrapf(ctx, err, "write archived task back to %s", livePath)
+	}
+	return true, nil
+}
+
 // writeArchivedTaskBack writes the new content to livePath with an exclusive
 // create and then removes task.FilePath. A failed create or write leaves the
-// archived page untouched; a failed archive removal rolls back the live copy.
-func writeArchivedTaskBack(
+// archived page untouched. When the archived copy is already gone (ErrNotExist,
+// e.g. a concurrent cleanup), the live copy is kept. On any other removal
+// failure the live copy is rolled back only after the archived copy has been
+// verified to still exist with its original content; otherwise both copies stay
+// and the error names them.
+func (t *taskStorage) writeArchivedTaskBack(
 	ctx context.Context,
 	task *domain.Task,
 	livePath string,
@@ -154,21 +201,43 @@ func writeArchivedTaskBack(
 	if isSymlink(livePath) {
 		return errors.Errorf(ctx, "refusing to write through symlink: %s", livePath)
 	}
+	original, readErr := os.ReadFile(task.FilePath)
+	archiveExisted := readErr == nil
+	if readErr != nil && !stderrors.Is(readErr, fs.ErrNotExist) {
+		return errors.Wrapf(ctx, readErr, "read archived task %s before move", task.FilePath)
+	}
 	if err := writeExclusiveFile(ctx, livePath, content); err != nil {
 		return err
 	}
-	if err := os.Remove(task.FilePath); err != nil {
-		if rollbackErr := os.Remove(livePath); rollbackErr != nil {
-			return errors.Wrapf(
-				ctx, err,
-				"remove archived task %s (rollback of %s failed: %v)",
-				task.FilePath, livePath, rollbackErr,
-			)
-		}
-		return errors.Wrapf(ctx, err, "remove archived task %s", task.FilePath)
+	removeErr := t.removeArchivedFile(task.FilePath)
+	if removeErr == nil || stderrors.Is(removeErr, fs.ErrNotExist) {
+		task.FilePath = livePath
+		return nil
 	}
-	task.FilePath = livePath
-	return nil
+	current, verifyErr := os.ReadFile(task.FilePath)
+	if !archiveExisted || verifyErr != nil || !bytes.Equal(current, original) {
+		return errors.Wrapf(
+			ctx, removeErr,
+			"remove archived task %s failed; kept live copy at %s because the archived copy could not be verified",
+			task.FilePath, livePath,
+		)
+	}
+	if rollbackErr := os.Remove(livePath); rollbackErr != nil {
+		return errors.Wrapf(
+			ctx, removeErr,
+			"remove archived task %s failed (rollback of %s failed: %v)",
+			task.FilePath, livePath, rollbackErr,
+		)
+	}
+	return errors.Wrapf(ctx, removeErr, "remove archived task %s", task.FilePath)
+}
+
+// removeArchivedFile removes path through the injectable hook when set.
+func (t *taskStorage) removeArchivedFile(path string) error {
+	if t.removeFile != nil {
+		return t.removeFile(path)
+	}
+	return os.Remove(path)
 }
 
 // writeExclusiveFile creates path and writes content, failing when path already

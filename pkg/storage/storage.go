@@ -53,6 +53,10 @@ func DefaultConfig() *Config {
 //counterfeiter:generate -o ../../mocks/task-storage.go --fake-name TaskStorage . TaskStorage
 type TaskStorage interface {
 	WriteTask(ctx context.Context, vaultPath string, task *domain.Task) error
+	// WriteTaskInPlace writes the task at its existing FilePath without moving an
+	// archived page back to the live folder. Maintenance writes (identifier
+	// backfill) use it so they never reopen archived pages.
+	WriteTaskInPlace(ctx context.Context, vaultPath string, task *domain.Task) error
 	FindTaskByName(ctx context.Context, vaultPath string, name string) (*domain.Task, error)
 	// ListTasks returns every task in the vault's configured tasks_dir. An
 	// unreadable task file is skipped (logged at debug level) so a listing still
