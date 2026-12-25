@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- feat: fail the test suite when the dependency graph contains a `kafka`, `cqrs` or `notification` package — a root-package Go test runs `go list -deps -test ./...` and rejects any matching package path.
+
 ## v0.6.0
 
 - feat: **archive-aware task listing, `task check-name` and goal task-link sync:** `ListOperation` lists archived non-terminal pages with their archived path, `task check-name` checks the archive table, and `goal_task_link_sync` reads archived pages for goal task counts (moved from `bborbe/vault-cli` `feat/archive-cleanup`, code and tests).
