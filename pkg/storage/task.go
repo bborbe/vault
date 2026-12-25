@@ -110,31 +110,12 @@ func (t *taskStorage) findTaskByIdentifier(
 	return found, true, nil
 }
 
-// WriteTask writes a task to a markdown file. An archived task is written to
-// its live path first (exclusive create, so a concurrent live task is never
-// overwritten) and its archived copy is removed afterwards, leaving exactly one
-// copy at the live path.
+// WriteTask writes a task to a markdown file. An archived page is written in
+// place when the status being written is terminal (completed or aborted), so a
+// maintenance write never reopens it; an archived page whose new status is not
+// terminal moves back to its live path first (exclusive create, so a concurrent
+// live task is never overwritten), then its archived copy is removed.
 func (t *taskStorage) WriteTask(ctx context.Context, vaultPath string, task *domain.Task) error {
-	return t.writeTask(ctx, vaultPath, task, true)
-}
-
-// WriteTaskInPlace writes the task at its existing FilePath without moving an
-// archived page back to the live folder. Maintenance writes use it so they never
-// reopen archived pages.
-func (t *taskStorage) WriteTaskInPlace(
-	ctx context.Context,
-	vaultPath string,
-	task *domain.Task,
-) error {
-	return t.writeTask(ctx, vaultPath, task, false)
-}
-
-func (t *taskStorage) writeTask(
-	ctx context.Context,
-	vaultPath string,
-	task *domain.Task,
-	moveBack bool,
-) error {
 	if task.TaskIdentifier() == "" {
 		task.SetTaskIdentifier(uuid.New().String())
 	}
@@ -146,14 +127,12 @@ func (t *taskStorage) writeTask(
 	if err != nil {
 		return errors.Wrap(ctx, err, "serialize frontmatter")
 	}
-	if moveBack {
-		archived, moveErr := t.writeArchivedIfNeeded(ctx, vaultPath, task, []byte(content))
-		if moveErr != nil {
-			return moveErr
-		}
-		if archived {
-			return nil
-		}
+	moved, err := t.moveArchivedTaskBackIfOpen(ctx, vaultPath, task, []byte(content))
+	if err != nil {
+		return err
+	}
+	if moved {
+		return nil
 	}
 	if err := os.WriteFile(task.FilePath, []byte(content), 0600); err != nil { //#nosec G306 -- task files require 0600
 		return errors.Wrapf(ctx, err, "write file %s", task.FilePath)
@@ -162,9 +141,11 @@ func (t *taskStorage) writeTask(
 	return nil
 }
 
-// writeArchivedIfNeeded writes an archived task back to its live path and
-// reports true; a live task is left for the caller to write in place.
-func (t *taskStorage) writeArchivedIfNeeded(
+// moveArchivedTaskBackIfOpen writes an archived task back to its live path when
+// the status being written is not terminal and reports true; a live task and an
+// archived task whose new status is terminal are left for the caller to write
+// in place.
+func (t *taskStorage) moveArchivedTaskBackIfOpen(
 	ctx context.Context,
 	vaultPath string,
 	task *domain.Task,
@@ -176,13 +157,23 @@ func (t *taskStorage) writeArchivedIfNeeded(
 	if err != nil {
 		return false, errors.Wrapf(ctx, err, "resolve live path for archived task %s", task.FilePath)
 	}
-	if !archived {
+	if !archived || archiveWriteStatusTerminal(task) {
 		return false, nil
 	}
 	if err := t.writeArchivedTaskBack(ctx, task, livePath, content); err != nil {
 		return false, errors.Wrapf(ctx, err, "write archived task back to %s", livePath)
 	}
 	return true, nil
+}
+
+// archiveWriteStatusTerminal reports whether the status being written is
+// completed or aborted. Missing and unknown statuses normalize to "" and count
+// as not terminal, matching the entity model (Task.Status and every
+// completed/aborted check), so such an archived page moves back like any other
+// non-terminal status.
+func archiveWriteStatusTerminal(task *domain.Task) bool {
+	status := task.Status()
+	return status == domain.TaskStatusCompleted || status == domain.TaskStatusAborted
 }
 
 // writeArchivedTaskBack writes the new content to livePath with an exclusive

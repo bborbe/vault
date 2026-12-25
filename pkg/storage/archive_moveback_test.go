@@ -168,6 +168,48 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 		})
 	})
 
+	Context("Archive write status rule", func() {
+		DescribeTable("Archive WriteTask decides move-back from the status being written",
+			func(status string, wantArchived bool) {
+				root := GinkgoT().TempDir()
+				archivePath := filepath.Join(
+					root, "Tasks", "archive", "2026", "12", "15", "Arch.md",
+				)
+				livePath := filepath.Join(root, "Tasks", "Arch.md")
+				frontmatter := "---\n"
+				if status != "" {
+					frontmatter += "status: " + status + "\n"
+				}
+				frontmatter += "task_identifier: id-arch\n---\n\nold\n"
+				writeArchiveMovebackFile(archivePath, frontmatter)
+				task, err := store.FindTaskByName(ctx, root, "Arch")
+				Expect(err).To(BeNil())
+				Expect(task.FilePath).To(Equal(archivePath))
+				Expect(task.SetField(ctx, "priority", "1")).To(Succeed())
+				Expect(store.WriteTask(ctx, root, task)).To(Succeed())
+				_, liveErr := os.Stat(livePath)
+				_, archiveErr := os.Stat(archivePath)
+				if wantArchived {
+					Expect(os.IsNotExist(liveErr)).To(BeTrue())
+					Expect(archiveErr).To(BeNil())
+					Expect(task.FilePath).To(Equal(archivePath))
+					return
+				}
+				Expect(liveErr).To(BeNil())
+				Expect(os.IsNotExist(archiveErr)).To(BeTrue())
+				Expect(task.FilePath).To(Equal(livePath))
+			},
+			Entry("completed stays archived", "completed", true),
+			Entry("aborted stays archived", "aborted", true),
+			Entry("in_progress moves back", "in_progress", false),
+			Entry("next moves back", "next", false),
+			Entry("backlog moves back", "backlog", false),
+			Entry("hold moves back", "hold", false),
+			Entry("missing status moves back", "", false),
+			Entry("unknown status moves back", "weird", false),
+		)
+	})
+
 	Context("Archive rollback safety", func() {
 		It("Archive keeps the live copy when the archive copy is removed in between", func() {
 			root := GinkgoT().TempDir()

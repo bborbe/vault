@@ -66,9 +66,9 @@ func (e *ensureAllTaskIdentifiersOperation) Execute(
 			continue // Already has an identifier, skip
 		}
 
-		// WriteTaskInPlace auto-generates the UUID when TaskIdentifier is empty and
-		// never moves an archived page back to the live folder.
-		if writeErr := e.taskStorage.WriteTaskInPlace(ctx, vaultPath, task); writeErr != nil {
+		// WriteTask auto-generates the UUID when TaskIdentifier is empty; an
+		// archived page whose status stays terminal is written in place.
+		if writeErr := e.taskStorage.WriteTask(ctx, vaultPath, task); writeErr != nil {
 			slog.Warn("backfill: skipping task write error",
 				"file", task.FilePath,
 				"error", writeErr,

@@ -68,8 +68,8 @@ var _ = Describe("EnsureAllTaskIdentifiersOperation", func() {
 			}, nil)
 		})
 
-		It("does not call WriteTaskInPlace", func() {
-			Expect(mockStorage.WriteTaskInPlaceCallCount()).To(Equal(0))
+		It("does not call WriteTask", func() {
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
 		})
 
 		It("returns empty ModifiedFiles", func() {
@@ -100,11 +100,11 @@ var _ = Describe("EnsureAllTaskIdentifiersOperation", func() {
 					domain.Content(""),
 				),
 			}, nil)
-			mockStorage.WriteTaskInPlaceReturns(nil)
+			mockStorage.WriteTaskReturns(nil)
 		})
 
-		It("calls WriteTaskInPlace only for tasks without identifier", func() {
-			Expect(mockStorage.WriteTaskInPlaceCallCount()).To(Equal(2))
+		It("calls WriteTask only for tasks without identifier", func() {
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(2))
 		})
 
 		It("returns modified file paths", func() {
@@ -123,7 +123,7 @@ var _ = Describe("EnsureAllTaskIdentifiersOperation", func() {
 		})
 	})
 
-	Context("when WriteTaskInPlace fails for one task", func() {
+	Context("when WriteTask fails for one task", func() {
 		BeforeEach(func() {
 			mockStorage.ListTasksReturns([]*domain.Task{
 				domain.NewTask(
@@ -138,8 +138,8 @@ var _ = Describe("EnsureAllTaskIdentifiersOperation", func() {
 				),
 			}, nil)
 			// First call fails, second succeeds
-			mockStorage.WriteTaskInPlaceReturnsOnCall(0, errors.New("permission denied"))
-			mockStorage.WriteTaskInPlaceReturnsOnCall(1, nil)
+			mockStorage.WriteTaskReturnsOnCall(0, errors.New("permission denied"))
+			mockStorage.WriteTaskReturnsOnCall(1, nil)
 		})
 
 		It("skips the failing task and continues", func() {
