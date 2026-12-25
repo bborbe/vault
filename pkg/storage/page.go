@@ -150,6 +150,14 @@ func (p *pageStorage) ListArchivedPages(
 		err error,
 	) error {
 		if err != nil {
+			if ctxErr := contextError(ctx); ctxErr != nil {
+				return ctxErr
+			}
+			// A page moved away between ReadDir and the walk is normal during
+			// concurrent archiving: skip it instead of failing the whole list.
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
 			return err
 		}
 		if err := contextError(ctx); err != nil {
@@ -171,7 +179,7 @@ func (p *pageStorage) ListArchivedPages(
 		return nil
 	})
 	if walkErr != nil {
-		return handleArchiveWalkError(ctx, walkErr, pages)
+		return pages, errors.Wrap(ctx, walkErr, "walk archive directory")
 	}
 
 	warnSkippedPagesTotal(skipped)
@@ -204,19 +212,6 @@ func warnSkippedPagesTotal(skipped int) {
 	if skipped >= maxUnreadablePageWarnings {
 		slog.Warn(fmt.Sprintf("skipping %d unreadable pages", skipped))
 	}
-}
-
-// handleArchiveWalkError maps a missing archive directory to an empty list and
-// returns any other walk error unchanged.
-func handleArchiveWalkError(
-	ctx context.Context,
-	walkErr error,
-	pages []*domain.Page,
-) ([]*domain.Page, error) {
-	if errors.Is(walkErr, fs.ErrNotExist) {
-		return []*domain.Page{}, nil
-	}
-	return pages, errors.Wrap(ctx, walkErr, "walk archive directory")
 }
 
 // isBarePageName reports whether name is usable as a page base name: non-empty,

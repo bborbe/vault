@@ -145,6 +145,27 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 		})
 	})
 
+	Context("Archive write failure", func() {
+		It("Archive write failure leaves the archived page untouched", func() {
+			if os.Geteuid() == 0 {
+				Skip("root ignores directory permissions")
+			}
+			task, err := store.FindTaskByName(ctx, vaultPath, "Archived")
+			Expect(err).To(BeNil())
+			Expect(task.SetField(ctx, "status", "in_progress")).To(Succeed())
+
+			tasksDir := filepath.Join(vaultPath, "Tasks")
+			Expect(os.Chmod(tasksDir, 0o550)).To(Succeed())
+			DeferCleanup(func() { _ = os.Chmod(tasksDir, 0o750) })
+
+			Expect(store.WriteTask(ctx, task)).NotTo(Succeed())
+			_, statErr := os.Stat(archive)
+			Expect(statErr).To(BeNil())
+			_, liveErr := os.Stat(live)
+			Expect(os.IsNotExist(liveErr)).To(BeTrue())
+		})
+	})
+
 	Context("Archive path derivation table", func() {
 		DescribeTable("Archive move-back path derivation",
 			func(filePath, tasksDir, wantLive string, wantOK, wantErr bool) {
@@ -168,6 +189,17 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 				"/vault/Tasks/archive/..", "Tasks", "", false, true),
 			Entry("Archive trailing separator is rejected",
 				"/vault/Tasks/archive/", "Tasks", "", false, true),
+			Entry("Archive vault path containing the marker keeps the vault root",
+				"/home/Tasks/archive/vault/Tasks/archive/2026/12/15/Foo.md", "Tasks",
+				"/home/Tasks/archive/vault/Tasks/Foo.md", true, false),
+			Entry("Archive nested tasks dir maps to live",
+				"/vault/Projects/Tasks/archive/2026/12/15/Foo.md", "Projects/Tasks",
+				"/vault/Projects/Tasks/Foo.md", true, false),
+			Entry("Archive path outside tasks dir is untouched",
+				"/vault/Other/archive/2026/12/15/Foo.md", "Tasks", "", false, false),
+			Entry("Archive dotdot segment is cleaned before matching",
+				"/vault/Tasks/archive/x/../Foo.md", "Tasks",
+				"/vault/Tasks/Foo.md", true, false),
 		)
 	})
 })

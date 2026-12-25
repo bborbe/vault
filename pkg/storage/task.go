@@ -9,6 +9,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -106,7 +107,10 @@ func (t *taskStorage) findTaskByIdentifier(
 	return found, true, nil
 }
 
-// WriteTask writes a task to a markdown file.
+// WriteTask writes a task to a markdown file. An archived task is written to
+// its live path first (exclusive create, so a concurrent live task is never
+// overwritten) and its archived copy is removed afterwards, leaving exactly one
+// copy at the live path.
 func (t *taskStorage) WriteTask(ctx context.Context, task *domain.Task) error {
 	if task.TaskIdentifier() == "" {
 		task.SetTaskIdentifier(uuid.New().String())
@@ -115,14 +119,17 @@ func (t *taskStorage) WriteTask(ctx context.Context, task *domain.Task) error {
 	if isSymlink(task.FilePath) {
 		return errors.Errorf(ctx, "refusing to write through symlink: %s", task.FilePath)
 	}
-	if err := t.moveArchivedTaskBack(ctx, task); err != nil {
-		return err
-	}
 	content, err := t.serializeMapAsFrontmatter(ctx, task.RawMap(), string(task.Content))
 	if err != nil {
 		return errors.Wrap(ctx, err, "serialize frontmatter")
 	}
-
+	livePath, moveBack, err := archiveMoveBackPath(task.FilePath, t.config.TasksDir)
+	if err != nil {
+		return errors.Wrapf(ctx, err, "resolve live path for archived task %s", task.FilePath)
+	}
+	if moveBack {
+		return writeArchivedTaskBack(ctx, task, livePath, []byte(content))
+	}
 	if err := os.WriteFile(task.FilePath, []byte(content), 0600); err != nil { //#nosec G306 -- task files require 0600
 		return errors.Wrapf(ctx, err, "write file %s", task.FilePath)
 	}
@@ -130,34 +137,58 @@ func (t *taskStorage) WriteTask(ctx context.Context, task *domain.Task) error {
 	return nil
 }
 
-// moveArchivedTaskBack moves task's file from <tasks_dir>/archive/ back to the
-// live tasks folder before it is written, so a reopen or field write on an
-// archived page leaves exactly one copy at the live path. A task that is not
-// under archive/ is left untouched.
-func (t *taskStorage) moveArchivedTaskBack(ctx context.Context, task *domain.Task) error {
-	livePath, moveBack, err := archiveMoveBackPath(task.FilePath, t.config.TasksDir)
-	if err != nil {
-		return errors.Wrapf(ctx, err, "resolve live path for archived task %s", task.FilePath)
-	}
-	if !moveBack {
-		return nil
-	}
+// writeArchivedTaskBack writes the new content to livePath with an exclusive
+// create and then removes task.FilePath. A failed create or write leaves the
+// archived page untouched; a failed archive removal rolls back the live copy.
+func writeArchivedTaskBack(
+	ctx context.Context,
+	task *domain.Task,
+	livePath string,
+	content []byte,
+) error {
 	if isSymlink(livePath) {
 		return errors.Errorf(ctx, "refusing to write through symlink: %s", livePath)
 	}
-	if _, statErr := os.Lstat(livePath); statErr == nil {
-		return errors.Errorf(
-			ctx,
-			"refusing to move archived task: live task already exists: %s",
-			livePath,
-		)
-	} else if !os.IsNotExist(statErr) {
-		return errors.Wrapf(ctx, statErr, "stat live task path %s", livePath)
+	if err := writeExclusiveFile(ctx, livePath, content); err != nil {
+		return err
 	}
-	if err := os.Rename(task.FilePath, livePath); err != nil {
-		return errors.Wrapf(ctx, err, "move archived task %s to %s", task.FilePath, livePath)
+	if err := os.Remove(task.FilePath); err != nil {
+		if rollbackErr := os.Remove(livePath); rollbackErr != nil {
+			return errors.Wrapf(
+				ctx, err,
+				"remove archived task %s (rollback of %s failed: %v)",
+				task.FilePath, livePath, rollbackErr,
+			)
+		}
+		return errors.Wrapf(ctx, err, "remove archived task %s", task.FilePath)
 	}
 	task.FilePath = livePath
+	return nil
+}
+
+// writeExclusiveFile creates path and writes content, failing when path already
+// exists (including a symlink). A partial file is removed on failure.
+func writeExclusiveFile(ctx context.Context, path string, content []byte) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		if stderrors.Is(err, fs.ErrExist) {
+			return errors.Errorf(
+				ctx,
+				"refusing to move archived task: live task already exists: %s",
+				path,
+			)
+		}
+		return errors.Wrapf(ctx, err, "create live task %s", path)
+	}
+	if _, err := file.Write(content); err != nil {
+		_ = file.Close()
+		_ = os.Remove(path)
+		return errors.Wrapf(ctx, err, "write live task %s", path)
+	}
+	if err := file.Close(); err != nil {
+		_ = os.Remove(path)
+		return errors.Wrapf(ctx, err, "close live task %s", path)
+	}
 	return nil
 }
 
@@ -165,23 +196,31 @@ func (t *taskStorage) moveArchivedTaskBack(ctx context.Context, task *domain.Tas
 // stored under <tasksDir>/archive/. ok is false when filePath is not an
 // archived task. An archived path whose destination would escape the live tasks
 // folder or whose base filename is empty, "." or ".." is rejected with an
-// error.
+// error. The last marker occurrence is used so a vault path that itself
+// contains <tasksDir>/archive/ does not shift the derived vault root.
 func archiveMoveBackPath(filePath, tasksDir string) (string, bool, error) {
 	sep := string(filepath.Separator)
-	marker := sep + filepath.Clean(tasksDir) + sep + "archive" + sep
-	idx := strings.Index(filePath, marker)
+	rawBase := filepath.Base(filePath)
+	if rawBase == "" || rawBase == "." || rawBase == ".." || rawBase == sep ||
+		strings.HasSuffix(filePath, sep) {
+		return "", false, stderrors.New("invalid archived task path: " + filePath)
+	}
+	cleanTasksDir := filepath.Clean(tasksDir)
+	if cleanTasksDir == "." || cleanTasksDir == sep {
+		return "", false, nil
+	}
+	cleanPath := filepath.Clean(filePath)
+	marker := sep + cleanTasksDir + sep + "archive" + sep
+	idx := strings.LastIndex(cleanPath, marker)
 	if idx < 0 {
 		return "", false, nil
 	}
-	if strings.HasSuffix(filePath, sep) {
-		return "", false, stderrors.New("invalid archived task path: " + filePath)
-	}
-	vaultRoot := filePath[:idx]
-	base := filepath.Base(filePath)
+	vaultRoot := cleanPath[:idx]
+	base := filepath.Base(cleanPath)
 	if base == "" || base == "." || base == ".." || base == sep {
 		return "", false, stderrors.New("invalid archived task path: " + filePath)
 	}
-	liveDir := filepath.Join(vaultRoot, tasksDir)
+	liveDir := filepath.Join(vaultRoot, cleanTasksDir)
 	livePath := filepath.Join(liveDir, base)
 	rel, err := filepath.Rel(liveDir, livePath)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+sep) ||
