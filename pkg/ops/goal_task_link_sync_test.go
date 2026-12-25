@@ -455,3 +455,57 @@ var _ = Describe("GoalTaskLinkSyncOperation", func() {
 		})
 	})
 })
+
+var _ = Describe("GoalTaskLinkSyncOperation Archive tasks", func() {
+	newArchiveVault := func() (string, string, string) {
+		root := GinkgoT().TempDir()
+		archiveDir := filepath.Join(root, "25 Tasks", "archive", "2026", "12", "15")
+		goalsDir := filepath.Join(root, "24 Goals")
+		Expect(os.MkdirAll(archiveDir, 0o750)).To(Succeed())
+		Expect(os.MkdirAll(goalsDir, 0o750)).To(Succeed())
+
+		taskContent := "---\nstatus: completed\ngoals:\n  - '[[G]]'\n---\n# Archived Task\n"
+		Expect(os.WriteFile(
+			filepath.Join(archiveDir, "Archived Task.md"),
+			[]byte(taskContent),
+			0o600,
+		)).To(Succeed())
+
+		goalFile := filepath.Join(goalsDir, "G.md")
+		goalContent := "---\nstatus: in_progress\n---\n# Tasks\n\n- [ ] [[Archived Task]]\n"
+		Expect(os.WriteFile(goalFile, []byte(goalContent), 0o600)).To(Succeed())
+		return root, goalFile, filepath.Join(archiveDir, "Archived Task.md")
+	}
+
+	Context("Archive sync-boxes", func() {
+		It("Archive sync-boxes ticks the archived completed task goal row and counts it", func() {
+			root, goalFile, _ := newArchiveVault()
+			result, err := newGTLTestOperation().Execute(
+				context.Background(),
+				root,
+				ops.GoalTaskLinkSyncOptions{SyncBoxes: true},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.TasksExamined).To(Equal(1))
+
+			content, err := os.ReadFile(goalFile)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(content)).To(ContainSubstring("- [x] [[Archived Task]]"))
+		})
+	})
+
+	Context("Archive goal sync", func() {
+		It("Archive goal sync finds the archived task declaring the goal", func() {
+			root, _, archivedTaskPath := newArchiveVault()
+			result, err := newGTLTestOperation().Execute(
+				context.Background(),
+				root,
+				ops.GoalTaskLinkSyncOptions{Goal: "G"},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.TasksExamined).To(BeNumerically(">=", 1))
+			Expect(archivedTaskPath).To(ContainSubstring("archive"))
+			Expect(strings.Join(result.Changes, "\n")).To(ContainSubstring("Archived Task"))
+		})
+	})
+})

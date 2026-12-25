@@ -97,7 +97,7 @@ var _ = Describe("task list omits a task whose page is not running", func() {
 			pageStorage.ListPagesReturns([]*domain.Page{page}, nil)
 
 			items, err := ops.NewListOperation(pageStorage).Execute(
-				ctx, "/vault", "vault", "25 Tasks", nil, false, "", "",
+				ctx, "/vault", "vault", "25 Tasks", nil, false, "", "", false,
 			)
 			Expect(err).NotTo(HaveOccurred())
 

@@ -258,11 +258,11 @@ var _ = Describe("Snapshot equivalence", func() {
 		vaultDir := buildEquivalenceVault()
 
 		want, err := ops.NewListOperation(storage.NewPageStorage(nil)).
-			Execute(ctx, vaultDir, "vault", equivalenceFolder, nil, true, "", "")
+			Execute(ctx, vaultDir, "vault", equivalenceFolder, nil, true, "", "", false)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(want).NotTo(BeEmpty())
 		got, err := ops.NewListOperation(newEquivalenceIndex()).
-			Execute(ctx, vaultDir, "vault", equivalenceFolder, nil, true, "", "")
+			Execute(ctx, vaultDir, "vault", equivalenceFolder, nil, true, "", "", false)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got).To(Equal(want))
 	})
