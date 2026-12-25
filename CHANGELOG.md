@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- feat: **archive cleanup runner:** `pkg/ops.ArchiveCleanupOperation` moves finished task pages under `<tasks_dir>/archive/YYYY/MM/DD/` after `after_days`, skipping pages with a live lock (re-checked after a rejected push), recurring pages and pages whose goals are unfinished, with mocks and tests including the repeated-run idempotency test (moved from `bborbe/vault-cli` `feat/archive-cleanup`, code and tests).
+
 ## v0.4.0
 
 - feat: add `pkg/storage`, `pkg/ops` and `pkg/index`, moved from `github.com/bborbe/vault-cli`, with their counterfeiter mocks regenerated in `mocks/` and the new `EscalationPublisher` mock; `Escalation` and the `EscalationPublisher` interface move here while `NewEscalationPublisher` and its Kafka, cqrs and notification imports stay in `vault-cli`.
