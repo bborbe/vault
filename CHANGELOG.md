@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.4.0
 
 - feat: add `pkg/storage`, `pkg/ops` and `pkg/index`, moved from `github.com/bborbe/vault-cli`, with their counterfeiter mocks regenerated in `mocks/` and the new `EscalationPublisher` mock; `Escalation` and the `EscalationPublisher` interface move here while `NewEscalationPublisher` and its Kafka, cqrs and notification imports stay in `vault-cli`.
 
