@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.5.0
 
 - feat: **archive cleanup runner:** `pkg/ops.ArchiveCleanupOperation` moves finished task pages under `<tasks_dir>/archive/YYYY/MM/DD/` after `after_days`, skipping pages with a live lock (re-checked after a rejected push), recurring pages and pages whose goals are unfinished, with mocks and tests including the repeated-run idempotency test (moved from `bborbe/vault-cli` `feat/archive-cleanup`, code and tests).
 
