@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/bborbe/errors"
+	libtime "github.com/bborbe/time"
 
 	"github.com/bborbe/vault/pkg/domain"
 	"github.com/bborbe/vault/pkg/storage"
@@ -27,24 +28,30 @@ type TopicCompleteOperation interface {
 //
 // The closure gate reads the topic's own `# Success Criteria` and
 // `# Completion Gate` sections alone; member goals are never looked up.
-func NewTopicCompleteOperation(topicStorage storage.TopicStorage) TopicCompleteOperation {
+func NewTopicCompleteOperation(
+	topicStorage storage.TopicStorage,
+	currentDateTime libtime.CurrentDateTime,
+) TopicCompleteOperation {
 	return &topicCompleteOperation{
-		topicStorage: topicStorage,
+		topicStorage:    topicStorage,
+		currentDateTime: currentDateTime,
 	}
 }
 
 type topicCompleteOperation struct {
-	topicStorage storage.TopicStorage
+	topicStorage    storage.TopicStorage
+	currentDateTime libtime.CurrentDateTime
 }
 
 // Execute marks a topic as completed.
 //
 // The closure gate reads the topic's own Success Criteria and Completion Gate
 // boxes alone. Member goals are never looked up, and a member goal file that is
-// missing is not an error. A topic already at completed or aborted is a no-op.
-// There is no open-task gate and no close-out machinery: topics carry no task
-// linkage and no close-out status, so the only observable transition is the
-// status field.
+// missing is not an error. A topic already at completed or aborted is a no-op,
+// so its completed date is never re-stamped. There is no open-task gate and no
+// close-out machinery: topics carry no task linkage and no close-out status, so
+// the observable transition is the status field and the completed date, the
+// latter in the same bare-date form a goal close writes.
 func (o *topicCompleteOperation) Execute(
 	ctx context.Context,
 	vaultPath string,
@@ -91,6 +98,8 @@ func (o *topicCompleteOperation) Execute(
 			"set status",
 		)
 	}
+
+	topic.SetCompleted(libtime.ToDate(o.currentDateTime.Now().Time()).Ptr())
 
 	if err := o.topicStorage.WriteTopic(ctx, topic); err != nil {
 		return MutationResult{

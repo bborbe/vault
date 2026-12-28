@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
+	libtime "github.com/bborbe/time"
+	libtimetest "github.com/bborbe/time/test"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -43,7 +45,9 @@ var _ = Describe("TopicCompleteOperation", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		mockTopicStorage = &mocks.TopicStorage{}
-		op = ops.NewTopicCompleteOperation(mockTopicStorage)
+		currentDateTime := libtime.NewCurrentDateTime()
+		currentDateTime.SetNow(libtimetest.ParseDateTime("2026-03-03T12:00:00Z"))
+		op = ops.NewTopicCompleteOperation(mockTopicStorage, currentDateTime)
 		vaultPath = "/path/to/vault"
 		topicName = "my-topic"
 		vaultName = "test-vault"
@@ -88,10 +92,10 @@ var _ = Describe("TopicCompleteOperation", func() {
 			Expect(actualTopicName).To(Equal(topicName))
 		})
 
-		It("writes no completed date field", func() {
+		It("stamps the completed date in the same write as the status", func() {
 			Expect(mockTopicStorage.WriteTopicCallCount()).To(Equal(1))
 			_, written := mockTopicStorage.WriteTopicArgsForCall(0)
-			Expect(written.GetField("completed")).To(Equal(""))
+			Expect(written.GetField("completed")).To(Equal("2026-03-03"))
 			Expect(written.GetField("completed_date")).To(Equal(""))
 		})
 	})
@@ -289,10 +293,12 @@ var _ = Describe("Closure gate: topic closes on its own criteria", func() {
 		Expect(os.MkdirAll(filepath.Join(vaultPath, "Topics"), 0750)).To(Succeed())
 		Expect(os.MkdirAll(filepath.Join(vaultPath, "Goals"), 0750)).To(Succeed())
 
+		currentDateTime := libtime.NewCurrentDateTime()
+		currentDateTime.SetNow(libtimetest.ParseDateTime("2026-03-03T12:00:00Z"))
 		op = ops.NewTopicCompleteOperation(storage.NewTopicStorage(&storage.Config{
 			TopicsDir: "Topics",
 			GoalsDir:  "Goals",
-		}))
+		}), currentDateTime)
 	})
 
 	writeFile := func(rel, content string) string {
@@ -325,6 +331,34 @@ var _ = Describe("Closure gate: topic closes on its own criteria", func() {
 		Expect(result.Success).To(BeTrue())
 		Expect(string(readFile(topicPath))).To(ContainSubstring("status: completed"))
 		Expect(readFile(memberPath)).To(Equal(memberBefore))
+	})
+
+	It("writes the completed date to disk as a bare quoted date", func() {
+		topicPath := writeFile(
+			filepath.Join("Topics", "my-topic.md"),
+			"---\nstatus: in_progress\n---\n# Success Criteria\n- [x] done\n"+
+				"# Completion Gate\n- [x] gated\n",
+		)
+
+		_, err := op.Execute(ctx, vaultPath, "my-topic", "test-vault")
+
+		Expect(err).To(BeNil())
+		Expect(string(readFile(topicPath))).To(ContainSubstring("completed: \"2026-03-03\"\n"))
+	})
+
+	It("keeps the date of an already completed topic", func() {
+		topicPath := writeFile(
+			filepath.Join("Topics", "my-topic.md"),
+			"---\nstatus: completed\ncompleted: \"2026-01-02\"\n---\n# Success Criteria\n"+
+				"- [x] done\n# Completion Gate\n- [x] gated\n",
+		)
+		before := readFile(topicPath)
+
+		result, err := op.Execute(ctx, vaultPath, "my-topic", "test-vault")
+
+		Expect(err).To(BeNil())
+		Expect(result.Success).To(BeTrue())
+		Expect(readFile(topicPath)).To(Equal(before))
 	})
 
 	It(

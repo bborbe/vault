@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- feat: completing a topic stamps `completed: "<date>"` in the same write as the status, as completing a goal already does, on both the direct close and the goal cascade; an already completed topic keeps its date. `ops.NewTopicCompleteOperation` now takes a `libtime.CurrentDateTime`.
+
 ## v0.7.2
 
 - fix: the archive history walk passes the resolved paths as literal pathspecs only when there are few of them (at most 20); above that it passes the literal tasks directory, because a per-path pathspec list of thousands makes `git log` slower than the directory walk.

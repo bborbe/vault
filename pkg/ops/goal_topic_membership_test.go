@@ -57,7 +57,7 @@ var _ = Describe("goal to topic cascade membership", func() {
 		currentDateTime := libtime.NewCurrentDateTime()
 		currentDateTime.SetNow(libtimetest.ParseDateTime("2026-11-20T12:00:00Z"))
 
-		topicOp := ops.NewTopicCompleteOperation(mockTopics)
+		topicOp := ops.NewTopicCompleteOperation(mockTopics, currentDateTime)
 		op = ops.NewGoalCompleteOperation(
 			mockGoals,
 			currentDateTime,
@@ -100,6 +100,7 @@ var _ = Describe("goal to topic cascade membership", func() {
 		Expect(mockTopics.WriteTopicCallCount()).To(Equal(1))
 		_, writtenTopic := mockTopics.WriteTopicArgsForCall(0)
 		Expect(writtenTopic.GetField("status")).To(Equal(domain.TopicStatusCompleted))
+		Expect(writtenTopic.GetField("completed")).To(Equal("2026-11-20"))
 		Expect(result.Parents).To(HaveLen(1))
 		Expect(result.Parents[0]).To(Equal(ops.ParentAttempt{
 			Name:   "my-topic",
