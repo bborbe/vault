@@ -168,22 +168,6 @@ func archiveExpectCheckoutPulled(
 	Expect(archiveFileBytes(archivedPath)).To(Equal(originalDone))
 }
 
-func archiveInstallRejectFirstPushHook(
-	ctx context.Context,
-	f *archiveCheckoutFixture,
-) {
-	marker := filepath.Join(f.tempDir, "reject-once-marker")
-	hook := "#!/bin/sh\n" +
-		"if [ ! -f '" + marker + "' ]; then\n" +
-		"  touch '" + marker + "'\n" +
-		"  echo 'reject first push' >&2\n" +
-		"  exit 1\n" +
-		"fi\n" +
-		"exit 0\n"
-	hookPath := filepath.Join(f.remoteDir, "hooks", "pre-receive")
-	Expect(os.WriteFile(hookPath, []byte(hook), 0755)).To(Succeed())
-}
-
 var _ = Describe("Archive cleanup checkout safety", func() {
 	var (
 		ctx context.Context
@@ -212,7 +196,7 @@ var _ = Describe("Archive cleanup checkout safety", func() {
 	It("Archive cleanup leaves a dirty checkout untouched when the first push is rejected", func() {
 		f := newArchiveCheckoutFixture(ctx)
 		f.seedDirtyCheckout(ctx)
-		archiveInstallRejectFirstPushHook(ctx, f)
+		archiveInstallRejectFirstPushHook(ctx, f.tempDir, f.remoteDir)
 
 		beforeStatus, beforeLog, beforeFiles, originalDone := archiveCaptureCheckoutState(ctx, f)
 

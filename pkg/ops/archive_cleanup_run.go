@@ -64,6 +64,9 @@ func (o *archiveCleanupOperation) archiveProcessBatches(
 }
 
 // archiveProcessBatch builds and pushes one batch, retrying rejected pushes.
+// After a rejected push it re-fetches the branch and re-evaluates the batch
+// against the refetched snapshot, reusing the fallback finish times resolved
+// before the first push for every page whose blob did not change.
 func (o *archiveCleanupOperation) archiveProcessBatch(
 	ctx context.Context,
 	result *ArchiveCleanupResult,
@@ -122,7 +125,7 @@ func (o *archiveCleanupOperation) archiveProcessBatch(
 		if failureErr != nil || done {
 			return snapshot, needFullRecheck, failureErr
 		}
-		snapshot, err = o.archiveRefetchSnapshot(ctx, cloneDir, branch, options)
+		snapshot, err = o.archiveRefetchSnapshot(ctx, cloneDir, branch, options, snapshot)
 		if err != nil {
 			return snapshot, needFullRecheck, err
 		}
@@ -207,18 +210,29 @@ func (o *archiveCleanupOperation) archiveRecordPushSuccess(
 	snapshot.head = commitSHA
 }
 
-// archiveRefetchSnapshot fetches the branch again and reads its new tree.
+// archiveRefetchSnapshot fetches the branch again and reads its new tree. The
+// fallback finish times resolved earlier in the run are carried into the new
+// snapshot, so the re-check after a rejected push reuses them for every page
+// whose blob did not change.
 func (o *archiveCleanupOperation) archiveRefetchSnapshot(
 	ctx context.Context,
 	cloneDir string,
 	branch string,
 	options ArchiveCleanupOptions,
+	previous *archiveSnapshot,
 ) (*archiveSnapshot, error) {
 	newHead, err := o.fetchBranch(ctx, cloneDir, branch)
 	if err != nil {
 		return nil, errors.Wrapf(ctx, err, "re-fetch origin %s", branch)
 	}
-	return o.readSnapshot(ctx, cloneDir, newHead, options.TasksDir, options.GoalsDir)
+	snapshot, err := o.readSnapshot(ctx, cloneDir, newHead, options.TasksDir, options.GoalsDir)
+	if err != nil {
+		return nil, err
+	}
+	if previous != nil {
+		snapshot.fallbackFinishes = previous.fallbackFinishes
+	}
+	return snapshot, nil
 }
 
 // archiveHandlePushFailure decides whether a rejected push ends the batch
