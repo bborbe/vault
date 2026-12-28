@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- fix: the archive history walk passes the resolved paths as literal pathspecs only when there are few of them (at most 20); above that it passes the literal tasks directory, because a per-path pathspec list of thousands makes `git log` slower than the directory walk.
+
 ## v0.7.1
 
 - fix: archive cleanup retry after a rejected push reuses the fallback finish times resolved before the first push and walks the history only for the pages whose blob changed, reading the history through a literal pathspec so a page name with glob characters resolves, so the fetch→push window is seconds instead of minutes.

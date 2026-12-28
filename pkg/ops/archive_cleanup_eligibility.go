@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -103,7 +104,7 @@ func (o *archiveCleanupOperation) evaluateEligible(
 			fallbackPaths = append(fallbackPaths, pp.item.path)
 		}
 		finishes, fallbackErr := o.resolveFallbackFinishTimes(
-			ctx, cloneDir, snapshot, fallbackPaths,
+			ctx, cloneDir, snapshot, options.TasksDir, fallbackPaths,
 		)
 		if fallbackErr != nil {
 			return nil, nil, nil, fallbackErr
@@ -641,6 +642,7 @@ func (o *archiveCleanupOperation) resolveFallbackFinishTimes(
 	ctx context.Context,
 	cloneDir string,
 	snapshot *archiveSnapshot,
+	tasksDir string,
 	fallbackPaths []string,
 ) (map[string]time.Time, error) {
 	result := make(map[string]time.Time, len(fallbackPaths))
@@ -664,7 +666,7 @@ func (o *archiveCleanupOperation) resolveFallbackFinishTimes(
 	for _, p := range unresolved {
 		pathSet[p] = struct{}{}
 	}
-	history, err := o.readArchiveHistory(ctx, cloneDir, snapshot.head, pathSet)
+	history, err := o.readArchiveHistory(ctx, cloneDir, snapshot.head, tasksDir, pathSet)
 	if err != nil {
 		return nil, err
 	}
@@ -688,26 +690,50 @@ func (o *archiveCleanupOperation) resolveFallbackFinishTimes(
 	return result, nil
 }
 
+// archiveHistoryPathspecLimit is the largest number of paths the history walk
+// is given as individual pathspecs. Up to it the walk reads only those paths;
+// above it the walk reads the tasks directory instead, because a per-path
+// pathspec list of thousands makes git log slower than the directory walk
+// (measured on the 40k-page vault: 37k paths ran past 15 minutes, the
+// directory walk takes 2-3 minutes).
+const archiveHistoryPathspecLimit = 20
+
+// archiveHistoryPathspec returns the git pathspec for one history walk: one
+// literal pathspec per requested path when there are at most
+// archiveHistoryPathspecLimit of them, so a page name with glob metacharacters
+// such as "[" is matched as written and never as a pattern; otherwise the
+// literal tasks directory.
+func archiveHistoryPathspec(tasksDir string, pathSet map[string]struct{}) []string {
+	if len(pathSet) <= archiveHistoryPathspecLimit {
+		paths := make([]string, 0, len(pathSet))
+		for pagePath := range pathSet {
+			paths = append(paths, ":(literal)"+pagePath)
+		}
+		sort.Strings(paths)
+		return paths
+	}
+	dir := strings.TrimSuffix(filepath.ToSlash(tasksDir), "/")
+	if dir == "" {
+		dir = "."
+	}
+	return []string{":(literal)" + dir}
+}
+
 // readArchiveHistory runs the single history walk over the fetched head and
-// groups the raw changes for the requested paths, newest first. The paths are
-// the git pathspec, so the walk reads history only for the pages the caller
-// is resolving and never for the whole tasks directory. Each path carries the
-// literal pathspec magic, so a page name with glob metacharacters such as "["
-// or "*" is matched as written and never as a pattern.
+// groups the raw changes for the requested paths, newest first. A small set of
+// paths is passed as literal pathspecs, so the walk reads history only for the
+// pages the caller is resolving; a large set falls back to the literal tasks
+// directory pathspec.
 func (o *archiveCleanupOperation) readArchiveHistory(
 	ctx context.Context,
 	cloneDir string,
 	head string,
+	tasksDir string,
 	pathSet map[string]struct{},
 ) (map[string][]archiveHistoryEntry, error) {
-	paths := make([]string, 0, len(pathSet))
-	for pagePath := range pathSet {
-		paths = append(paths, ":(literal)"+pagePath)
-	}
-	sort.Strings(paths)
-	args := make([]string, 0, 8+len(paths))
+	args := make([]string, 0, 8)
 	args = append(args, "log", "--format=commit:%ct", "--raw", "--no-renames", "-z", head, "--")
-	args = append(args, paths...)
+	args = append(args, archiveHistoryPathspec(tasksDir, pathSet)...)
 	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, args...)
 	if err != nil {
 		return nil, errors.Wrapf(
