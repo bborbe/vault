@@ -11,10 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	libtime "github.com/bborbe/time"
 
 	"github.com/bborbe/vault/pkg/ops"
 )
@@ -103,7 +102,9 @@ var _ = Describe("Archive cleanup rejecting remote", func() {
 		f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
 		f.push(ctx)
 
-		runner := &archiveFailingPushRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
+		runner := &archiveFailingPushRunner{
+			inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime()),
+		}
 		operation := ops.NewArchiveCleanupOperation(f.clock, runner)
 		_, err := operation.Execute(ctx, f.options())
 		Expect(err).NotTo(BeNil())
@@ -192,7 +193,9 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 			Expect(result.Attempts).To(Equal(2))
 			logCalls := archiveGitLogCalls(f.runner.calls)
 			Expect(logCalls).To(HaveLen(1))
-			Expect(archiveGitLogPaths(logCalls[0])).To(Equal([]string{"25 Tasks/fallback.md"}))
+			Expect(archiveGitLogPaths(logCalls[0])).To(Equal([]string{
+				":(literal)25 Tasks/fallback.md",
+			}))
 			expectArchiveMoved(ctx, f, "fallback", content, "2026/12/15")
 		},
 	)
@@ -232,12 +235,141 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 		logCalls := archiveGitLogCalls(f.runner.calls)
 		Expect(logCalls).To(HaveLen(2))
 		Expect(archiveGitLogPaths(logCalls[0])).To(Equal([]string{
-			"25 Tasks/changed.md", "25 Tasks/stable.md",
+			":(literal)25 Tasks/changed.md", ":(literal)25 Tasks/stable.md",
 		}))
-		Expect(archiveGitLogPaths(logCalls[1])).To(Equal([]string{"25 Tasks/changed.md"}))
+		Expect(archiveGitLogPaths(logCalls[1])).To(Equal([]string{
+			":(literal)25 Tasks/changed.md",
+		}))
 		expectArchiveMoved(ctx, f, "changed", changedContent, "2026/12/15")
 		expectArchiveMoved(ctx, f, "stable", stableContent, "2026/12/15")
 	})
+
+	It("Archive rejected push retry keeps a page live when its goal is reopened", func() {
+		f := newArchiveRulesFixture(ctx)
+		f.writeGoal("Goal A", "completed")
+		content := f.writePage(
+			"done",
+			"status: completed\ncompleted_date: 2026-12-15\ngoals:\n  - \"[[Goal A]]\"\n",
+		)
+		f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
+		f.push(ctx)
+
+		triggered := false
+		trigger := &archiveTriggerPushRunner{
+			inner: f.runner,
+			trigger: func() {
+				if triggered {
+					return
+				}
+				triggered = true
+				f.writeGoal("Goal A", "in_progress")
+				f.commit(ctx, "2026-12-23T11:00:00Z", "reopen goal")
+				f.push(ctx)
+			},
+		}
+		operation := ops.NewArchiveCleanupOperation(f.clock, trigger)
+
+		result, err := operation.Execute(ctx, f.options())
+		Expect(err).To(BeNil())
+		Expect(triggered).To(BeTrue())
+		Expect(result.Moved).To(Equal(0))
+		Expect(result.Pushes).To(Equal(0))
+		Expect(result.Skipped).To(HaveLen(1))
+		Expect(result.Skipped[0].Name).To(Equal("done"))
+		Expect(result.Skipped[0].Reason).To(ContainSubstring("no longer eligible"))
+		expectArchiveNotMoved(ctx, f, "done", content)
+	})
+
+	It("Archive rejected push retry skips a page whose goal becomes ambiguous", func() {
+		f := newArchiveRulesFixture(ctx)
+		archiveWriteFile(
+			filepath.Join(f.checkoutDir, "24 Goals", "2026", "Q1", "Goal A.md"),
+			"---\nstatus: completed\n---\n# Goal A\n",
+		)
+		content := f.writePage(
+			"done",
+			"status: completed\ncompleted_date: 2026-12-15\ngoals:\n  - \"[[Goal A]]\"\n",
+		)
+		f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
+		f.push(ctx)
+
+		triggered := false
+		trigger := &archiveTriggerPushRunner{
+			inner: f.runner,
+			trigger: func() {
+				if triggered {
+					return
+				}
+				triggered = true
+				archiveWriteFile(
+					filepath.Join(f.checkoutDir, "24 Goals", "2026", "Q2", "Goal A.md"),
+					"---\nstatus: completed\n---\n# Goal A\n",
+				)
+				f.commit(ctx, "2026-12-23T11:00:00Z", "duplicate goal name")
+				f.push(ctx)
+			},
+		}
+		operation := ops.NewArchiveCleanupOperation(f.clock, trigger)
+
+		result, err := operation.Execute(ctx, f.options())
+		Expect(err).To(BeNil())
+		Expect(triggered).To(BeTrue())
+		Expect(result.Moved).To(Equal(0))
+		Expect(result.Pushes).To(Equal(0))
+		Expect(result.Skipped).To(HaveLen(1))
+		Expect(result.Skipped[0].Name).To(Equal("done"))
+		Expect(result.Skipped[0].Reason).To(ContainSubstring("ambiguous goal link"))
+		expectArchiveNotMoved(ctx, f, "done", content)
+	})
+
+	It(
+		"Archive resolves the finish time of a fallback page whose name has glob characters",
+		func() {
+			f := newArchiveRulesFixture(ctx)
+			name := "draft [WIP]"
+			f.writePage(name, "status: in_progress\n")
+			f.commit(ctx, "2026-12-10T10:00:00Z", "started")
+			content := f.writePage(name, "status: completed\n")
+			f.commit(ctx, "2026-12-15T10:00:00Z", "completed")
+			f.push(ctx)
+
+			result, err := f.operation().Execute(ctx, f.options())
+			Expect(err).To(BeNil())
+			Expect(result.Moved).To(Equal(1))
+			logCalls := archiveGitLogCalls(f.runner.calls)
+			Expect(logCalls).To(HaveLen(1))
+			Expect(archiveGitLogPaths(logCalls[0])).To(Equal([]string{
+				":(literal)25 Tasks/" + name + ".md",
+			}))
+			expectArchiveMoved(ctx, f, name, content, "2026/12/15")
+		},
+	)
+
+	It(
+		"Archive rejected push retry re-evaluates a later batch without a second history walk",
+		func() {
+			f := newArchiveRulesFixture(ctx)
+			f.writePage("alpha", "status: in_progress\n")
+			f.writePage("beta", "status: in_progress\n")
+			f.commit(ctx, "2026-12-10T10:00:00Z", "started")
+			alphaContent := f.writePage("alpha", "status: completed\n")
+			betaContent := f.writePage("beta", "status: completed\n")
+			f.commit(ctx, "2026-12-15T10:00:00Z", "completed")
+			f.push(ctx)
+			archiveInstallRejectFirstPushHook(ctx, f.tempDir, f.remoteDir)
+
+			options := f.options()
+			options.MaxPagesPerCommit = 1
+			result, err := f.operation().Execute(ctx, options)
+			Expect(err).To(BeNil())
+			Expect(result.Moved).To(Equal(2))
+			Expect(result.Pushes).To(Equal(2))
+			Expect(result.Attempts).To(Equal(3))
+			Expect(archiveGitLogCalls(f.runner.calls)).To(HaveLen(1))
+			expectArchiveMoved(ctx, f, "alpha", alphaContent, "2026/12/15")
+			expectArchiveMoved(ctx, f, "beta", betaContent, "2026/12/15")
+		},
+	)
 })
 
 var _ = Describe("Archive cleanup clean remote", func() {

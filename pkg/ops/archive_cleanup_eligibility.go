@@ -117,18 +117,8 @@ func (o *archiveCleanupOperation) evaluateEligible(
 		}
 	}
 	eligible := selectArchiveEligiblePages(finished, options.AfterDays, now)
-	keptEligible, keptSkipped := archiveSplitProtected(eligible, protected)
-	return keptEligible, keptSkipped, ambiguousSkipped, nil
-}
-
-// archiveSplitProtected separates pages named by an open referrer from the
-// eligible list and returns them with the reason they stay live.
-func archiveSplitProtected(
-	eligible []archiveEligiblePage,
-	protected map[string]string,
-) ([]archiveEligiblePage, []ArchiveSkipped) {
 	if len(protected) == 0 {
-		return eligible, nil
+		return eligible, nil, ambiguousSkipped, nil
 	}
 	keptEligible := make([]archiveEligiblePage, 0, len(eligible))
 	var keptSkipped []ArchiveSkipped
@@ -142,7 +132,7 @@ func archiveSplitProtected(
 		}
 		keptEligible = append(keptEligible, page)
 	}
-	return keptEligible, keptSkipped
+	return keptEligible, keptSkipped, ambiguousSkipped, nil
 }
 
 // archiveProtectedNamesForSnapshot caches the protected names on the snapshot.
@@ -317,7 +307,9 @@ func archiveFrontmatterList(data map[string]any, field string) []string {
 
 // archiveReferrerLabel names the kind and title of a referrer page for the
 // kept reason.
-func archiveReferrerLabel(tasksPrefix, goalsPrefix, topicsPrefix, entryPath string) (string, string) {
+func archiveReferrerLabel(
+	tasksPrefix, goalsPrefix, topicsPrefix, entryPath string,
+) (string, string) {
 	if name := archivePageName(tasksPrefix, entryPath); name != "" {
 		return "task", name
 	}
@@ -699,7 +691,9 @@ func (o *archiveCleanupOperation) resolveFallbackFinishTimes(
 // readArchiveHistory runs the single history walk over the fetched head and
 // groups the raw changes for the requested paths, newest first. The paths are
 // the git pathspec, so the walk reads history only for the pages the caller
-// is resolving and never for the whole tasks directory.
+// is resolving and never for the whole tasks directory. Each path carries the
+// literal pathspec magic, so a page name with glob metacharacters such as "["
+// or "*" is matched as written and never as a pattern.
 func (o *archiveCleanupOperation) readArchiveHistory(
 	ctx context.Context,
 	cloneDir string,
@@ -708,7 +702,7 @@ func (o *archiveCleanupOperation) readArchiveHistory(
 ) (map[string][]archiveHistoryEntry, error) {
 	paths := make([]string, 0, len(pathSet))
 	for pagePath := range pathSet {
-		paths = append(paths, pagePath)
+		paths = append(paths, ":(literal)"+pagePath)
 	}
 	sort.Strings(paths)
 	args := make([]string, 0, 8+len(paths))

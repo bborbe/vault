@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- fix: archive cleanup retry after a rejected push reuses the fallback finish times resolved before the first push, re-evaluates only pages whose path or blob changed, and reads history only for the paths it resolves, so the fetch→push window is seconds instead of minutes.
+- fix: archive cleanup retry after a rejected push reuses the fallback finish times resolved before the first push and walks the history only for the pages whose blob changed, reading the history through a literal pathspec so a page name with glob characters resolves, so the fetch→push window is seconds instead of minutes.
 
 ## v0.7.0
 

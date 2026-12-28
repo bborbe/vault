@@ -49,23 +49,24 @@ func (o *archiveCleanupOperation) archiveProcessBatches(
 	now time.Time,
 ) error {
 	batches := archiveChunkBatches(selected, options.MaxPagesPerCommit)
+	needFullRecheck := false
 	for _, batch := range batches {
-		nextSnapshot, err := o.archiveProcessBatch(
-			ctx, result, options, cloneDir, branch, snapshot, batch, now,
+		nextSnapshot, nextFullRecheck, err := o.archiveProcessBatch(
+			ctx, result, options, cloneDir, branch, snapshot, batch, now, needFullRecheck,
 		)
 		if err != nil {
 			return err
 		}
 		snapshot = nextSnapshot
+		needFullRecheck = nextFullRecheck
 	}
 	return nil
 }
 
 // archiveProcessBatch builds and pushes one batch, retrying rejected pushes.
-// A retry re-fetches the branch and re-checks the batch against the refetched
-// snapshot: pages whose path or blob did not change keep their eligibility,
-// changed pages are re-evaluated, and the fallback finish times resolved
-// before the first push are reused.
+// After a rejected push it re-fetches the branch and re-evaluates the batch
+// against the refetched snapshot, reusing the fallback finish times resolved
+// before the first push for every page whose blob did not change.
 func (o *archiveCleanupOperation) archiveProcessBatch(
 	ctx context.Context,
 	result *ArchiveCleanupResult,
@@ -75,21 +76,22 @@ func (o *archiveCleanupOperation) archiveProcessBatch(
 	snapshot *archiveSnapshot,
 	batch []archiveEligiblePage,
 	now time.Time,
-) (*archiveSnapshot, error) {
+	needFullRecheck bool,
+) (*archiveSnapshot, bool, error) {
 	remaining := batch
 	attemptsUsed := 0
 	for {
-		rechecked, kept, skipped, err := o.archiveRecheckBatch(
-			ctx, cloneDir, snapshot, remaining, options, now,
+		rechecked, kept, skipped, err := o.archiveRecheckPages(
+			ctx, cloneDir, snapshot, remaining, options, now, needFullRecheck,
 		)
 		if err != nil {
-			return snapshot, err
+			return snapshot, needFullRecheck, err
 		}
 		result.Kept = appendArchiveKept(result.Kept, kept)
 		result.Skipped = appendArchiveKept(result.Skipped, skipped)
 		remaining = rechecked
 		if len(remaining) == 0 {
-			return snapshot, nil
+			return snapshot, needFullRecheck, nil
 		}
 		var collided []archiveCollision
 		remaining, collided = archiveDropArchiveCollisions(snapshot, options.TasksDir, remaining)
@@ -100,13 +102,13 @@ func (o *archiveCleanupOperation) archiveProcessBatch(
 			})
 		}
 		if len(remaining) == 0 {
-			return snapshot, nil
+			return snapshot, needFullRecheck, nil
 		}
 		commitSHA, moves, err := o.archivePrepareCommit(
 			ctx, cloneDir, snapshot.head, options.TasksDir, remaining,
 		)
 		if err != nil {
-			return snapshot, err
+			return snapshot, needFullRecheck, err
 		}
 		attemptsUsed++
 		result.Attempts++
@@ -115,19 +117,43 @@ func (o *archiveCleanupOperation) archiveProcessBatch(
 		)
 		if pushErr == nil {
 			o.archiveRecordPushSuccess(result, snapshot, remaining, moves, commitSHA)
-			return snapshot, nil
+			return snapshot, needFullRecheck, nil
 		}
 		done, failureErr := o.archiveHandlePushFailure(
 			ctx, result, options, remaining, attemptsUsed, pushErr, stderr,
 		)
 		if failureErr != nil || done {
-			return snapshot, failureErr
+			return snapshot, needFullRecheck, failureErr
 		}
 		snapshot, err = o.archiveRefetchSnapshot(ctx, cloneDir, branch, options, snapshot)
 		if err != nil {
-			return snapshot, err
+			return snapshot, needFullRecheck, err
 		}
+		needFullRecheck = true
 	}
+}
+
+// archiveRecheckPages re-checks a batch either fully or against unchanged blobs.
+func (o *archiveCleanupOperation) archiveRecheckPages(
+	ctx context.Context,
+	cloneDir string,
+	snapshot *archiveSnapshot,
+	remaining []archiveEligiblePage,
+	options ArchiveCleanupOptions,
+	now time.Time,
+	needFullRecheck bool,
+) ([]archiveEligiblePage, []ArchiveSkipped, []ArchiveSkipped, error) {
+	if needFullRecheck {
+		eligible, kept, skipped, err := o.evaluateEligible(
+			ctx, cloneDir, snapshot, archivePagePaths(remaining), options, now,
+		)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		skipped = append(skipped, archiveUnaccountedSkipped(remaining, eligible, kept, skipped)...)
+		return eligible, kept, skipped, nil
+	}
+	return o.archiveRecheckBatch(ctx, cloneDir, snapshot, remaining, options, now)
 }
 
 // appendArchiveKept appends kept entries without repeating a name already
