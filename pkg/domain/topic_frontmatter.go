@@ -71,6 +71,15 @@ func (f *TopicFrontmatter) SetDeferDate(d *libtime.DateOrDateTime) {
 	f.Set("defer_date", *d)
 }
 
+// SetCompleted stores the completed date in the map. Deletes key if d is nil.
+func (f *TopicFrontmatter) SetCompleted(d *libtime.Date) {
+	if d == nil {
+		f.Delete("completed")
+		return
+	}
+	f.Set("completed", d.String())
+}
+
 // MetricsSessions reads the "metrics_sessions" field as a slice of MetricsSession,
 // with the same shape and normalisation as TaskFrontmatter.MetricsSessions.
 // Returns nil when the key is absent, the value is not a list, or every element is malformed.
