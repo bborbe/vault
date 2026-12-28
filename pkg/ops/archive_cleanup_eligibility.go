@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"path"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -104,7 +103,7 @@ func (o *archiveCleanupOperation) evaluateEligible(
 			fallbackPaths = append(fallbackPaths, pp.item.path)
 		}
 		finishes, fallbackErr := o.resolveFallbackFinishTimes(
-			ctx, cloneDir, snapshot.head, options.TasksDir, fallbackPaths,
+			ctx, cloneDir, snapshot, fallbackPaths,
 		)
 		if fallbackErr != nil {
 			return nil, nil, nil, fallbackErr
@@ -118,8 +117,18 @@ func (o *archiveCleanupOperation) evaluateEligible(
 		}
 	}
 	eligible := selectArchiveEligiblePages(finished, options.AfterDays, now)
+	keptEligible, keptSkipped := archiveSplitProtected(eligible, protected)
+	return keptEligible, keptSkipped, ambiguousSkipped, nil
+}
+
+// archiveSplitProtected separates pages named by an open referrer from the
+// eligible list and returns them with the reason they stay live.
+func archiveSplitProtected(
+	eligible []archiveEligiblePage,
+	protected map[string]string,
+) ([]archiveEligiblePage, []ArchiveSkipped) {
 	if len(protected) == 0 {
-		return eligible, nil, ambiguousSkipped, nil
+		return eligible, nil
 	}
 	keptEligible := make([]archiveEligiblePage, 0, len(eligible))
 	var keptSkipped []ArchiveSkipped
@@ -133,7 +142,7 @@ func (o *archiveCleanupOperation) evaluateEligible(
 		}
 		keptEligible = append(keptEligible, page)
 	}
-	return keptEligible, keptSkipped, ambiguousSkipped, nil
+	return keptEligible, keptSkipped
 }
 
 // archiveProtectedNamesForSnapshot caches the protected names on the snapshot.
@@ -624,28 +633,50 @@ func selectArchiveEligiblePages(
 	return eligible
 }
 
+// archiveFinishCacheEntry is one fallback finish time resolved during a run,
+// bound to the blob SHA it was resolved for.
+type archiveFinishCacheEntry struct {
+	blobSHA string
+	finish  time.Time
+}
+
 // resolveFallbackFinishTimes walks the fetched history once for all fallback
-// pages and reads every needed blob in one batch.
+// pages and reads every needed blob in one batch. A finish time resolved
+// earlier in the same run is reused while the page's blob SHA is unchanged, so
+// a re-check after a rejected push walks the history only for pages that
+// changed.
 func (o *archiveCleanupOperation) resolveFallbackFinishTimes(
 	ctx context.Context,
 	cloneDir string,
-	head string,
-	tasksDir string,
+	snapshot *archiveSnapshot,
 	fallbackPaths []string,
 ) (map[string]time.Time, error) {
 	result := make(map[string]time.Time, len(fallbackPaths))
 	if len(fallbackPaths) == 0 {
 		return result, nil
 	}
-	pathSet := make(map[string]struct{}, len(fallbackPaths))
-	for _, p := range fallbackPaths {
+	unresolved := make([]string, 0, len(fallbackPaths))
+	for _, pagePath := range fallbackPaths {
+		blobSHA := snapshot.entries[pagePath].SHA
+		if cached, ok := snapshot.fallbackFinishes[pagePath]; ok &&
+			cached.blobSHA == blobSHA {
+			result[pagePath] = cached.finish
+			continue
+		}
+		unresolved = append(unresolved, pagePath)
+	}
+	if len(unresolved) == 0 {
+		return result, nil
+	}
+	pathSet := make(map[string]struct{}, len(unresolved))
+	for _, p := range unresolved {
 		pathSet[p] = struct{}{}
 	}
-	history, err := o.readArchiveHistory(ctx, cloneDir, head, tasksDir, pathSet)
+	history, err := o.readArchiveHistory(ctx, cloneDir, snapshot.head, pathSet)
 	if err != nil {
 		return nil, err
 	}
-	shas := collectArchiveHistorySHAs(history, fallbackPaths)
+	shas := collectArchiveHistorySHAs(history, unresolved)
 	var blobs map[string][]byte
 	if len(shas) > 0 {
 		blobs, err = o.readBlobs(ctx, cloneDir, shas)
@@ -653,41 +684,37 @@ func (o *archiveCleanupOperation) resolveFallbackFinishTimes(
 			return nil, err
 		}
 	}
-	for _, pagePath := range fallbackPaths {
+	for _, pagePath := range unresolved {
 		if finish, ok := archiveFinishFromHistory(ctx, history[pagePath], blobs); ok {
 			result[pagePath] = finish
+			snapshot.fallbackFinishes[pagePath] = archiveFinishCacheEntry{
+				blobSHA: snapshot.entries[pagePath].SHA,
+				finish:  finish,
+			}
 		}
 	}
 	return result, nil
 }
 
 // readArchiveHistory runs the single history walk over the fetched head and
-// groups the raw changes for the requested paths, newest first.
+// groups the raw changes for the requested paths, newest first. The paths are
+// the git pathspec, so the walk reads history only for the pages the caller
+// is resolving and never for the whole tasks directory.
 func (o *archiveCleanupOperation) readArchiveHistory(
 	ctx context.Context,
 	cloneDir string,
 	head string,
-	tasksDir string,
 	pathSet map[string]struct{},
 ) (map[string][]archiveHistoryEntry, error) {
-	tasksDirArg := strings.TrimSuffix(filepath.ToSlash(tasksDir), "/")
-	if tasksDirArg == "" {
-		tasksDirArg = "."
+	paths := make([]string, 0, len(pathSet))
+	for pagePath := range pathSet {
+		paths = append(paths, pagePath)
 	}
-	stdout, stderr, err := o.git.Run(
-		ctx,
-		cloneDir,
-		nil,
-		nil,
-		"log",
-		"--format=commit:%ct",
-		"--raw",
-		"--no-renames",
-		"-z",
-		head,
-		"--",
-		tasksDirArg,
-	)
+	sort.Strings(paths)
+	args := make([]string, 0, 8+len(paths))
+	args = append(args, "log", "--format=commit:%ct", "--raw", "--no-renames", "-z", head, "--")
+	args = append(args, paths...)
+	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, args...)
 	if err != nil {
 		return nil, errors.Wrapf(
 			ctx,

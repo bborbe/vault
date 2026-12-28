@@ -38,6 +38,13 @@ type archiveSnapshot struct {
 	// protectedNames caches archiveProtectedNames for this snapshot only; a new
 	// fetch builds a new snapshot and recomputes it.
 	protectedNames map[string]string
+	// fallbackFinishes caches the fallback finish times resolved during this
+	// run, keyed by page path and bound to the blob SHA they were resolved for.
+	// archiveRefetchSnapshot carries the map into the new snapshot, so a
+	// re-check after a rejected push reuses a page's finish time while its blob
+	// is unchanged; a fresh readSnapshot starts empty, so nothing carries over
+	// between runs.
+	fallbackFinishes map[string]archiveFinishCacheEntry
 }
 
 // readSnapshot reads the fetched head tree once and indexes task pages and goals.
@@ -70,6 +77,7 @@ func (o *archiveCleanupOperation) readSnapshot(
 		goalByPath:        make(map[string]archiveTreeEntry),
 		goalByBase:        make(map[string]archiveTreeEntry),
 		goalBaseAmbiguous: make(map[string]bool),
+		fallbackFinishes:  make(map[string]archiveFinishCacheEntry),
 	}
 	snapshot.indexTasks()
 	snapshot.indexGoals()

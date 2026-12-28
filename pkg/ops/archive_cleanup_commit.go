@@ -296,7 +296,9 @@ func (o *archiveCleanupOperation) archiveCommitTree(
 }
 
 // archiveRecheckBatch re-checks a batch against the current snapshot. Pages
-// that disappeared or changed are dropped or re-evaluated.
+// that disappeared or changed are dropped or re-evaluated; a page whose blob
+// did not change keeps its eligibility, unless an open referrer in the current
+// snapshot names it.
 func (o *archiveCleanupOperation) archiveRecheckBatch(
 	ctx context.Context,
 	cloneDir string,
@@ -315,7 +317,7 @@ func (o *archiveCleanupOperation) archiveRecheckBatch(
 			!isTopLevelTaskPath(snapshot.tasksPrefix, page.Path) {
 			skipped = append(skipped, ArchiveSkipped{
 				Name:   page.Name,
-				Reason: "page no longer present at its live path",
+				Reason: "page no longer eligible: not present at its live path",
 			})
 			continue
 		}
@@ -340,6 +342,17 @@ func (o *archiveCleanupOperation) archiveRecheckBatch(
 		skipped = append(skipped, archiveUnaccountedSkipped(
 			changedPages, reevaluated, reevaluatedProtected, reevaluatedSkipped,
 		)...)
+	}
+	if len(kept) > 0 {
+		protectedNames, err := o.archiveProtectedNamesForSnapshot(
+			ctx, cloneDir, snapshot, options,
+		)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		var newlyProtected []ArchiveSkipped
+		kept, newlyProtected = archiveSplitProtected(kept, protectedNames)
+		protected = append(protected, newlyProtected...)
 	}
 	sort.Slice(kept, func(i, j int) bool {
 		if kept[i].Name != kept[j].Name {
@@ -447,13 +460,4 @@ func archiveChunkBatches(
 		batches = append(batches, pages[start:end])
 	}
 	return batches
-}
-
-// archivePagePaths returns the live repository paths for pages.
-func archivePagePaths(pages []archiveEligiblePage) []string {
-	paths := make([]string, 0, len(pages))
-	for _, page := range pages {
-		paths = append(paths, page.Path)
-	}
-	return paths
 }
