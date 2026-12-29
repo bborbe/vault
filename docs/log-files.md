@@ -91,6 +91,12 @@ The move takes the dated entries written in a page's `# Progress` section and
 moves them, unchanged, into the page's log file. It runs on an explicit command,
 never on a schedule or watcher.
 
+A top-level dated bullet in any section **after** `# Progress` (for example a
+stray entry appended under `# Related`) is also a dated entry and moves the same
+way. A plain bullet or link in those sections (`- [[Some Link]]`) is not an
+entry and stays. Sections before `# Progress` are not read, and a page with no
+`# Progress` section is left unchanged.
+
 Safety rules:
 
 - **Log written first.** An entry is appended to the log file before it is
@@ -107,9 +113,9 @@ Safety rules:
   reason.
 - **Dry run writes nothing.** A dry run writes no file and reports every entry
   it would move.
-- **No dated entry means no change.** A page whose `# Progress` section holds no
-  dated entry — or that has no `# Progress` section — is left byte-identical
-  and gets no log file.
+- **No dated entry means no change.** A page whose `# Progress` section and the
+  sections after it hold no dated entry — or that has no `# Progress` section —
+  is left byte-identical and gets no log file.
 - **Only the moved entries change.** Every byte outside the moved entries is
   preserved: frontmatter, the `Tags:` line, `# Status Summary` and the other
   sections. The page gets its `Log: [[<Page Name> Log]]` link line when missing,
