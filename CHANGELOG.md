@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- fix: `log move` finds two more dated-entry forms real pages carry: a top-level dated bullet in any section after `# Progress` (e.g. a stray entry under `# Related`; plain links and prose there stay), and bold text directly after the date or time (`- 2026-11-29 **…**`). A page with no `# Progress` section and sections before `# Progress` are still left alone. Before: 23 dated entries on five open pages stayed behind.
+- fix: `log move` finds two more dated-entry forms real pages carry: a top-level dated bullet in any section after `# Progress` (e.g. a stray entry under `# Related`; plain links, prose and column-0 bold label lines like `**Theme:** [[X]]` there stay, and indented sub-bullets move with their entry), and bold text directly after the date or time (`- 2026-11-29 **…**`). A page with no `# Progress` section and sections before `# Progress` are still left alone. Before: 23 dated entries on five open pages stayed behind.
 
 ## v0.10.1
 

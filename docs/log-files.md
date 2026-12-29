@@ -94,8 +94,10 @@ never on a schedule or watcher.
 A top-level dated bullet in any section **after** `# Progress` (for example a
 stray entry appended under `# Related`) is also a dated entry and moves the same
 way. A plain bullet or link in those sections (`- [[Some Link]]`) is not an
-entry and stays. Sections before `# Progress` are not read, and a page with no
-`# Progress` section is left unchanged.
+entry and stays, and a column-0 bold label line (`**Theme:** [[X]]`,
+`**Label**: value`) ends a stray entry and stays on the page. Indented
+sub-bullets below an entry move with it. Sections before `# Progress` are not
+read, and a page with no `# Progress` section is left unchanged.
 
 Safety rules:
 

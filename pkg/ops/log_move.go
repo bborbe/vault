@@ -9,6 +9,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/bborbe/errors"
@@ -298,11 +299,23 @@ func extractProgressEntries(
 	return entries, updated, nil
 }
 
+// boldLabelRegex matches a column-0 bold label line such as `**Theme:** [[X]]`
+// or `**Label**: value`.
+var boldLabelRegex = regexp.MustCompile(`^\*\*[^*]+\*\*`)
+
+// boldLabelLine reports whether line is a column-0 bold label. In the sections
+// after # Progress a stray entry ends there, so a link line the page keeps
+// below an entry is not moved to the log with it.
+func boldLabelLine(line string) bool {
+	return boldLabelRegex.MatchString(strings.TrimSuffix(line, "\r"))
+}
+
 // findMoveEntries returns the body-line ranges of the dated entries to move:
 // every dated entry inside the # Progress section, plus every top-level dated
 // bullet in the sections after it (the # Related section and anything later).
-// A plain bullet or prose line in those sections is not an entry and stays.
-// Sections before # Progress are not read.
+// A plain bullet, a column-0 bold label line or prose in those sections is not
+// an entry and stays; an indented sub-bullet stays part of its entry. Sections
+// before # Progress are not read.
 func findMoveEntries(bodyLines []string, startLine, endLine int) []datedEntryRange {
 	sectionRanges := findDatedEntries(bodyLines[startLine+1 : endLine])
 	ranges := make([]datedEntryRange, 0, len(sectionRanges))
@@ -320,7 +333,7 @@ func findMoveEntries(bodyLines []string, startLine, endLine int) []datedEntryRan
 		}
 		end := len(rest)
 		for j := i + 1; j < len(rest); j++ {
-			if datedEntryEnds(datedEntryBullet, rest[j]) {
+			if datedEntryEnds(datedEntryBullet, rest[j]) || boldLabelLine(rest[j]) {
 				end = j
 				break
 			}
