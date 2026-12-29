@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.10.0
 
 - feat: `LogMoveOperation.Execute` accepts page names to move only those pages; a requested name that matches no page in an enabled folder returns an error and moves nothing, and an explicitly named page moves whatever its status. Without page names only open pages move — a page whose status is `completed` or `aborted` is skipped and reported with reason `closed`.
 
