@@ -1,0 +1,451 @@
+// Copyright (c) 2026 Benjamin Borbe All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ops_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/bborbe/vault/pkg/config"
+	"github.com/bborbe/vault/pkg/ops"
+)
+
+// fakeLogPageStore lets a test force a read error, a changed page between the
+// two reads, or a page write failure.
+type fakeLogPageStore struct {
+	readCounts    map[string]int
+	readResponses map[string][][]byte
+	readErrors    map[string]error
+	writeErrors   map[string]error
+}
+
+func newFakeLogPageStore() *fakeLogPageStore {
+	return &fakeLogPageStore{
+		readCounts:    map[string]int{},
+		readResponses: map[string][][]byte{},
+		readErrors:    map[string]error{},
+		writeErrors:   map[string]error{},
+	}
+}
+
+func (f *fakeLogPageStore) ReadPageBytes(_ context.Context, path string) ([]byte, error) {
+	if err, ok := f.readErrors[path]; ok {
+		return nil, err
+	}
+	f.readCounts[path]++
+	if responses, ok := f.readResponses[path]; ok && len(responses) > 0 {
+		index := f.readCounts[path] - 1
+		if index >= len(responses) {
+			index = len(responses) - 1
+		}
+		return responses[index], nil
+	}
+	return os.ReadFile(path)
+}
+
+func (f *fakeLogPageStore) WritePageBytes(_ context.Context, path string, content []byte) error {
+	if err, ok := f.writeErrors[path]; ok {
+		return err
+	}
+	return os.WriteFile(path, content, 0600)
+}
+
+func tasksMoveVault(vaultPath string) *config.Vault {
+	return &config.Vault{
+		Path: vaultPath,
+		Log:  &config.LogConfig{Move: &config.LogMoveConfig{Tasks: true}},
+	}
+}
+
+func taskPagePath(vault *config.Vault, pageName string) string {
+	return filepath.Join(vault.Path, vault.GetTasksDir(), pageName+".md")
+}
+
+func taskLogPath(vaultPath, pageName string) string {
+	return filepath.Join(vaultPath, "logs", "tasks", pageName+" Log.md")
+}
+
+var _ = Describe("Log move", func() {
+	var (
+		ctx       context.Context
+		vaultPath string
+		vault     *config.Vault
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		vaultPath = GinkgoT().TempDir()
+		vault = tasksMoveVault(vaultPath)
+	})
+
+	It("moves a stray dated entry and leaves a status edit alone", func() {
+		pageOneContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — first entry\n"
+		expectedPageOne := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n" +
+			"Log: [[Task One Log]]\n\n# Progress\n\n"
+		pageTwoContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Status Summary\n\nCurrent: edited.\n\n# Progress\n\n- not dated yet\n"
+		Expect(logWriteFile(taskPagePath(vault, "Task One"), pageOneContent)).To(Succeed())
+		Expect(logWriteFile(taskPagePath(vault, "Task Two"), pageTwoContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.DryRun).To(BeFalse())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0]).To(Equal(ops.LogMoveItem{
+			Page:  "Task One",
+			Entry: "- 2026-01-01 — first entry",
+		}))
+		Expect(result.Skipped).To(BeEmpty())
+
+		Expect(logReadFile(taskPagePath(vault, "Task One"))).To(Equal(expectedPageOne))
+		Expect(logReadFile(taskLogPath(vaultPath, "Task One"))).To(Equal(
+			"---\npage_type: log\n---\n\n- 2026-01-01 — first entry\n",
+		))
+		Expect(logReadFile(taskPagePath(vault, "Task Two"))).To(Equal(pageTwoContent))
+		_, statErr := os.Stat(taskLogPath(vaultPath, "Task Two"))
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+	})
+
+	It("moves every dated form unchanged and adds the link", func() {
+		entries := []string{
+			"- 2026-01-01: colon text",
+			"- 2026-01-02 — em dash text",
+			"- 2026-01-03 09:15 — time text",
+			"- 2026-01-04 09:15–10:45 — range text",
+			"- 2026-01-05T09:15:30Z — zulu text",
+			"- 2026-01-06T09:15+01:00 — offset text",
+			"## 2026-01-07 09:15 — heading text",
+		}
+		pageName := "Forms"
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n" + strings.Join(entries, "\n") + "\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(len(entries)))
+
+		logContent := logReadFile(taskLogPath(vaultPath, pageName))
+		lastIndex := -1
+		for _, entry := range entries {
+			index := strings.Index(logContent, entry)
+			Expect(index).To(BeNumerically(">", lastIndex))
+			lastIndex = index
+		}
+
+		updatedPage := logReadFile(taskPagePath(vault, pageName))
+		for _, line := range strings.Split(updatedPage, "\n") {
+			Expect(line).NotTo(HavePrefix("- 2026-"))
+			Expect(line).NotTo(HavePrefix("## 2026-"))
+		}
+		Expect(updatedPage).To(ContainSubstring("Log: [[Forms Log]]\n"))
+	})
+
+	It(
+		"writes the log file before the page so a page write failure leaves the entry in the log",
+		func() {
+			pageName := "Write Fail"
+			pagePath := taskPagePath(vault, pageName)
+			logPath := taskLogPath(vaultPath, pageName)
+			pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+				"# Progress\n\n- 2026-01-01 — keep me\n"
+			Expect(logWriteFile(pagePath, pageContent)).To(Succeed())
+
+			store := newFakeLogPageStore()
+			store.writeErrors[pagePath] = errors.New("disk full")
+			op := ops.NewLogMoveOperationWithPageStore(store)
+
+			result, err := op.Execute(ctx, vault, false)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring(pageName))
+			Expect(result.Moved).To(BeEmpty())
+			Expect(logReadFile(logPath)).To(Equal(
+				"---\npage_type: log\n---\n\n- 2026-01-01 — keep me\n",
+			))
+			Expect(logReadFile(pagePath)).To(Equal(pageContent))
+		},
+	)
+
+	It("skips a page whose bytes changed between the read and the write", func() {
+		pageName := "Changed Page"
+		pagePath := taskPagePath(vault, pageName)
+		logPath := taskLogPath(vaultPath, pageName)
+		original := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry\n"
+		modified := original + "extra\n"
+		Expect(logWriteFile(pagePath, original)).To(Succeed())
+
+		store := newFakeLogPageStore()
+		store.readResponses[pagePath] = [][]byte{[]byte(original), []byte(modified)}
+		op := ops.NewLogMoveOperationWithPageStore(store)
+
+		result, err := op.Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(HaveLen(1))
+		Expect(result.Skipped[0].Name).To(Equal(pageName))
+		Expect(result.Skipped[0].Reason).To(Equal("changed"))
+		Expect(logReadFile(pagePath)).To(Equal(original))
+		_, statErr := os.Stat(logPath)
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+	})
+
+	It("skips a page that cannot be parsed and reports the reason", func() {
+		pageName := "Bad Parse"
+		pagePath := taskPagePath(vault, pageName)
+		pageContent := "---\nstatus: [unterminated\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry\n"
+		Expect(logWriteFile(pagePath, pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(HaveLen(1))
+		Expect(result.Skipped[0].Name).To(Equal(pageName))
+		Expect(result.Skipped[0].Reason).To(HavePrefix("parse:"))
+		_, statErr := os.Stat(taskLogPath(vaultPath, pageName))
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+	})
+
+	It("reports one skip item per skipped page", func() {
+		changedName := "A Changed"
+		changedPath := taskPagePath(vault, changedName)
+		original := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry\n"
+		Expect(logWriteFile(changedPath, original)).To(Succeed())
+
+		badName := "B Unparseable"
+		badContent := "---\nstatus: [unterminated\n---\nTags: [[Task]]\n"
+		Expect(logWriteFile(taskPagePath(vault, badName), badContent)).To(Succeed())
+
+		store := newFakeLogPageStore()
+		store.readResponses[changedPath] = [][]byte{
+			[]byte(original),
+			[]byte(original + "changed\n"),
+		}
+		op := ops.NewLogMoveOperationWithPageStore(store)
+
+		result, err := op.Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Skipped).To(HaveLen(2))
+		reasons := map[string]string{}
+		for _, skip := range result.Skipped {
+			Expect(skip.Name).NotTo(BeEmpty())
+			Expect(skip.Reason).NotTo(BeEmpty())
+			reasons[skip.Name] = skip.Reason
+		}
+		Expect(reasons[changedName]).To(Equal("changed"))
+		Expect(reasons[badName]).To(HavePrefix("parse:"))
+	})
+
+	It("moves only the page types whose flag is on", func() {
+		topicPage := filepath.Join(vaultPath, "23 Topics", "My Topic.md")
+		goalPage := filepath.Join(vaultPath, "Goals", "My Goal.md")
+		taskPage := filepath.Join(vaultPath, "Tasks", "My Task.md")
+		pageContent := func(pageType, tag string) string {
+			return "---\nstatus: next\npage_type: " + pageType + "\n---\nTags: [[" + tag +
+				"]]\n\n# Progress\n\n- 2026-01-01 — entry\n"
+		}
+		Expect(logWriteFile(topicPage, pageContent("topic", "Topic"))).To(Succeed())
+		Expect(logWriteFile(goalPage, pageContent("goal", "Goal"))).To(Succeed())
+		Expect(logWriteFile(taskPage, pageContent("task", "Task"))).To(Succeed())
+
+		topicLog := filepath.Join(vaultPath, "logs", "topics", "My Topic Log.md")
+		goalLog := filepath.Join(vaultPath, "logs", "goals", "My Goal Log.md")
+		taskLog := filepath.Join(vaultPath, "logs", "tasks", "My Task Log.md")
+
+		// No log block: nothing is touched.
+		result, err := ops.NewLogMoveOperation().Execute(
+			ctx, &config.Vault{Path: vaultPath}, false,
+		)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(BeEmpty())
+		for _, path := range []string{topicLog, goalLog, taskLog} {
+			_, statErr := os.Stat(path)
+			Expect(os.IsNotExist(statErr)).To(BeTrue())
+		}
+		Expect(logReadFile(topicPage)).To(Equal(pageContent("topic", "Topic")))
+
+		// topics only.
+		result, err = ops.NewLogMoveOperation().Execute(ctx, &config.Vault{
+			Path: vaultPath,
+			Log:  &config.LogConfig{Move: &config.LogMoveConfig{Topics: true}},
+		}, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Page).To(Equal("My Topic"))
+		Expect(logReadFile(topicLog)).To(ContainSubstring("- 2026-01-01 — entry"))
+		for _, path := range []string{goalLog, taskLog} {
+			_, statErr := os.Stat(path)
+			Expect(os.IsNotExist(statErr)).To(BeTrue())
+		}
+		Expect(logReadFile(goalPage)).To(Equal(pageContent("goal", "Goal")))
+
+		// goals only.
+		result, err = ops.NewLogMoveOperation().Execute(ctx, &config.Vault{
+			Path: vaultPath,
+			Log:  &config.LogConfig{Move: &config.LogMoveConfig{Goals: true}},
+		}, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Page).To(Equal("My Goal"))
+		Expect(logReadFile(goalLog)).To(ContainSubstring("- 2026-01-01 — entry"))
+		_, statErr := os.Stat(taskLog)
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+		Expect(logReadFile(taskPage)).To(Equal(pageContent("task", "Task")))
+
+		// tasks only.
+		result, err = ops.NewLogMoveOperation().Execute(ctx, &config.Vault{
+			Path: vaultPath,
+			Log:  &config.LogConfig{Move: &config.LogMoveConfig{Tasks: true}},
+		}, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Page).To(Equal("My Task"))
+		Expect(logReadFile(taskLog)).To(ContainSubstring("- 2026-01-01 — entry"))
+	})
+
+	It("writes nothing on a dry run and reports every entry", func() {
+		pageName := "Dry Run"
+		pagePath := taskPagePath(vault, pageName)
+		logPath := taskLogPath(vaultPath, pageName)
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — first\n- 2026-01-02 — second\n"
+		Expect(logWriteFile(pagePath, pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, true)
+		Expect(err).To(BeNil())
+		Expect(result.DryRun).To(BeTrue())
+		Expect(result.Moved).To(Equal([]ops.LogMoveItem{
+			{Page: pageName, Entry: "- 2026-01-01 — first"},
+			{Page: pageName, Entry: "- 2026-01-02 — second"},
+		}))
+		Expect(logReadFile(pagePath)).To(Equal(pageContent))
+		_, statErr := os.Stat(logPath)
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+	})
+
+	It("creates the log file with the log frontmatter when missing", func() {
+		pageName := "Fresh Log"
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		_, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(logReadFile(taskLogPath(vaultPath, pageName))).To(Equal(
+			"---\npage_type: log\n---\n\n- 2026-01-01 — entry\n",
+		))
+	})
+
+	It("adds the link line after the frontmatter when the page has no Tags line", func() {
+		pageName := "No Tags"
+		pageContent := "---\nstatus: next\npage_type: task\n---\n\n# Progress\n\n" +
+			"- 2026-01-01 — entry\n"
+		expectedPage := "---\nstatus: next\npage_type: task\n---\n" +
+			"Log: [[No Tags Log]]\n\n# Progress\n\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		_, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(logReadFile(taskPagePath(vault, pageName))).To(Equal(expectedPage))
+	})
+
+	It("leaves the page byte-identical when # Progress holds no dated entry", func() {
+		pageName := "No Dated"
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- not dated yet\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(logReadFile(taskPagePath(vault, pageName))).To(Equal(pageContent))
+		_, statErr := os.Stat(taskLogPath(vaultPath, pageName))
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+	})
+
+	It("leaves the page byte-identical when there is no # Progress section", func() {
+		pageName := "No Progress"
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Status Summary\n\nNothing to move.\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(BeEmpty())
+		Expect(logReadFile(taskPagePath(vault, pageName))).To(Equal(pageContent))
+		_, statErr := os.Stat(taskLogPath(vaultPath, pageName))
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+	})
+
+	It("skips a page whose bytes cannot be read", func() {
+		pageName := "Unreadable"
+		pagePath := taskPagePath(vault, pageName)
+		Expect(logWriteFile(pagePath, "---\nstatus: next\n---\n")).To(Succeed())
+
+		store := newFakeLogPageStore()
+		store.readErrors[pagePath] = errors.New("io failure")
+		op := ops.NewLogMoveOperationWithPageStore(store)
+
+		result, err := op.Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Skipped).To(HaveLen(1))
+		Expect(result.Skipped[0].Name).To(Equal(pageName))
+		Expect(result.Skipped[0].Reason).To(HavePrefix("read:"))
+	})
+
+	It("skips a page whose log path is refused", func() {
+		pageName := "Bad..Name"
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(HaveLen(1))
+		Expect(result.Skipped[0].Name).To(Equal(pageName))
+		Expect(result.Skipped[0].Reason).To(HavePrefix("path:"))
+		Expect(logReadFile(taskPagePath(vault, pageName))).To(Equal(pageContent))
+	})
+
+	It("ignores non-markdown files, directories and a missing folder", func() {
+		Expect(os.MkdirAll(
+			filepath.Join(vault.Path, vault.GetTasksDir(), "archive"), 0750,
+		)).To(Succeed())
+		Expect(logWriteFile(
+			filepath.Join(vault.Path, vault.GetTasksDir(), "notes.txt"), "plain text",
+		)).To(Succeed())
+		Expect(logWriteFile(
+			filepath.Join(vault.Path, vault.GetTasksDir(), "archive", "Archived.md"),
+			"---\nstatus: completed\n---\nTags: [[Task]]\n\n# Progress\n\n"+
+				"- 2026-01-01 — archived\n",
+		)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(BeEmpty())
+
+		missingVault := &config.Vault{
+			Path: GinkgoT().TempDir(),
+			Log:  &config.LogConfig{Move: &config.LogMoveConfig{Tasks: true}},
+		}
+		result, err = ops.NewLogMoveOperation().Execute(ctx, missingVault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(BeEmpty())
+	})
+})

@@ -139,7 +139,12 @@ var _ = Describe("pageStorage.ListArchivedPages Archive behavior", func() {
 
 	Context("Archive ListPages excludes archive", func() {
 		It("Archive ListPages returns only the live top-level pages", func() {
-			Expect(os.MkdirAll(filepath.Join(vaultPath, "Tasks", "archive", "2026", "12", "15"), 0o750)).
+			Expect(
+				os.MkdirAll(
+					filepath.Join(vaultPath, "Tasks", "archive", "2026", "12", "15"),
+					0o750,
+				),
+			).
 				To(Succeed())
 			Expect(os.WriteFile(
 				filepath.Join(vaultPath, "Tasks", "Live.md"),

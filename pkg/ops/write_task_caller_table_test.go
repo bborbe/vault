@@ -10,10 +10,9 @@ import (
 	"os"
 	"path/filepath"
 
+	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	libtime "github.com/bborbe/time"
 
 	"github.com/bborbe/vault/mocks"
 	"github.com/bborbe/vault/pkg/config"

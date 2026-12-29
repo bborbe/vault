@@ -9,11 +9,10 @@ import (
 	"os"
 	"path/filepath"
 
-	. "github.com/onsi/ginkgo/v2"
-	. "github.com/onsi/gomega"
-
 	libtime "github.com/bborbe/time"
 	libtimetest "github.com/bborbe/time/test"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 
 	"github.com/bborbe/vault/pkg/ops"
 )
@@ -55,7 +54,9 @@ func newArchiveCheckoutFixture(ctx context.Context) *archiveCheckoutFixture {
 		checkoutDir: checkoutDir,
 		cacheRoot:   cacheRoot,
 		clock:       clock,
-		runner:      &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())},
+		runner: &recordingArchiveGitRunner{
+			inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime()),
+		},
 	}
 }
 
@@ -222,10 +223,18 @@ func archiveCaptureCheckoutState(
 	beforeStatus := archiveRunGit(ctx, f.checkoutDir, "status", "--porcelain")
 	beforeLog := archiveRunGit(ctx, f.checkoutDir, "log", "--oneline")
 	beforeFiles := map[string][]byte{
-		filepath.Join(f.checkoutDir, "Tasks", "other.md"):  archiveFileBytes(filepath.Join(f.checkoutDir, "Tasks", "other.md")),
-		filepath.Join(f.checkoutDir, "Tasks", "local.md"):  archiveFileBytes(filepath.Join(f.checkoutDir, "Tasks", "local.md")),
-		filepath.Join(f.checkoutDir, "Tasks", "done.md"):   archiveFileBytes(filepath.Join(f.checkoutDir, "Tasks", "done.md")),
-		filepath.Join(f.checkoutDir, "Goals", "Goal A.md"): archiveFileBytes(filepath.Join(f.checkoutDir, "Goals", "Goal A.md")),
+		filepath.Join(f.checkoutDir, "Tasks", "other.md"): archiveFileBytes(
+			filepath.Join(f.checkoutDir, "Tasks", "other.md"),
+		),
+		filepath.Join(f.checkoutDir, "Tasks", "local.md"): archiveFileBytes(
+			filepath.Join(f.checkoutDir, "Tasks", "local.md"),
+		),
+		filepath.Join(f.checkoutDir, "Tasks", "done.md"): archiveFileBytes(
+			filepath.Join(f.checkoutDir, "Tasks", "done.md"),
+		),
+		filepath.Join(f.checkoutDir, "Goals", "Goal A.md"): archiveFileBytes(
+			filepath.Join(f.checkoutDir, "Goals", "Goal A.md"),
+		),
 	}
 	return beforeStatus, beforeLog, beforeFiles, beforeFiles[filepath.Join(f.checkoutDir, "Tasks", "done.md")]
 }

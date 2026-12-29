@@ -8,11 +8,10 @@ import (
 	"context"
 	"path/filepath"
 
-	. "github.com/onsi/ginkgo/v2"
-	. "github.com/onsi/gomega"
-
 	libtime "github.com/bborbe/time"
 	libtimetest "github.com/bborbe/time/test"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 
 	"github.com/bborbe/vault/pkg/ops"
 )
@@ -40,7 +39,9 @@ var _ = Describe("Archive cleanup repeat idempotency", func() {
 
 		clock := libtime.NewCurrentDateTime()
 		clock.SetNow(libtimetest.ParseDateTime(archiveRulesNow))
-		runner := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
+		runner := &recordingArchiveGitRunner{
+			inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime()),
+		}
 		op := ops.NewArchiveCleanupOperation(clock, runner)
 		options := archiveOptions(fixture)
 

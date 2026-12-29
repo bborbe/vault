@@ -12,12 +12,10 @@ import (
 	"strings"
 	"sync"
 
+	libtime "github.com/bborbe/time"
 	libtimetest "github.com/bborbe/time/test"
-
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	libtime "github.com/bborbe/time"
 
 	"github.com/bborbe/vault/pkg/ops"
 )
@@ -196,7 +194,9 @@ var _ = Describe("Archive cleanup operation", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		fixture = newArchiveFixture(ctx)
-		runner = &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
+		runner = &recordingArchiveGitRunner{
+			inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime()),
+		}
 		op = ops.NewArchiveCleanupOperation(libtime.NewCurrentDateTime(), runner)
 	})
 
@@ -213,51 +213,56 @@ var _ = Describe("Archive cleanup operation", func() {
 	})
 
 	Context("Archive enabled dry run", func() {
-		It("Archive enabled dry run fetches into cache clone and leaves checkout untouched", func() {
-			beforeStatus := archiveRunGit(ctx, fixture.checkoutDir, "status", "--porcelain")
-			beforeLog := archiveRunGit(ctx, fixture.checkoutDir, "log", "--oneline")
-			beforeRemoteLog := archiveRunGit(ctx, fixture.remoteDir, "log", "--oneline")
+		It(
+			"Archive enabled dry run fetches into cache clone and leaves checkout untouched",
+			func() {
+				beforeStatus := archiveRunGit(ctx, fixture.checkoutDir, "status", "--porcelain")
+				beforeLog := archiveRunGit(ctx, fixture.checkoutDir, "log", "--oneline")
+				beforeRemoteLog := archiveRunGit(ctx, fixture.remoteDir, "log", "--oneline")
 
-			options := archiveOptions(fixture)
-			options.DryRun = true
+				options := archiveOptions(fixture)
+				options.DryRun = true
 
-			result, err := op.Execute(ctx, options)
-			Expect(err).To(BeNil())
-			Expect(result.Enabled).To(BeTrue())
-			Expect(result.DryRun).To(BeTrue())
-			Expect(result.Moved).To(Equal(0))
-			Expect(result.Pushes).To(Equal(0))
-			Expect(result.Attempts).To(Equal(0))
+				result, err := op.Execute(ctx, options)
+				Expect(err).To(BeNil())
+				Expect(result.Enabled).To(BeTrue())
+				Expect(result.DryRun).To(BeTrue())
+				Expect(result.Moved).To(Equal(0))
+				Expect(result.Pushes).To(Equal(0))
+				Expect(result.Attempts).To(Equal(0))
 
-			cloneDir := filepath.Join(fixture.cacheRoot, "test")
-			info, statErr := os.Stat(cloneDir)
-			Expect(statErr).To(BeNil())
-			Expect(info.IsDir()).To(BeTrue())
+				cloneDir := filepath.Join(fixture.cacheRoot, "test")
+				info, statErr := os.Stat(cloneDir)
+				Expect(statErr).To(BeNil())
+				Expect(info.IsDir()).To(BeTrue())
 
-			for _, call := range runner.calls {
-				if call.dir == fixture.checkoutDir {
-					Expect(archiveIsReadOnlyCall(call.args)).To(BeTrue(), "args: %v", call.args)
+				for _, call := range runner.calls {
+					if call.dir == fixture.checkoutDir {
+						Expect(archiveIsReadOnlyCall(call.args)).To(BeTrue(), "args: %v", call.args)
+					}
+					for _, arg := range call.args {
+						Expect(arg).NotTo(Equal("reset"))
+						Expect(arg).NotTo(Equal("checkout"))
+						Expect(arg).NotTo(Equal("clean"))
+					}
 				}
-				for _, arg := range call.args {
-					Expect(arg).NotTo(Equal("reset"))
-					Expect(arg).NotTo(Equal("checkout"))
-					Expect(arg).NotTo(Equal("clean"))
-				}
-			}
 
-			Expect(archiveRunGit(ctx, fixture.checkoutDir, "status", "--porcelain")).
-				To(Equal(beforeStatus))
-			Expect(archiveRunGit(ctx, fixture.checkoutDir, "log", "--oneline")).
-				To(Equal(beforeLog))
-			Expect(archiveRunGit(ctx, fixture.remoteDir, "log", "--oneline")).
-				To(Equal(beforeRemoteLog))
-		})
+				Expect(archiveRunGit(ctx, fixture.checkoutDir, "status", "--porcelain")).
+					To(Equal(beforeStatus))
+				Expect(archiveRunGit(ctx, fixture.checkoutDir, "log", "--oneline")).
+					To(Equal(beforeLog))
+				Expect(archiveRunGit(ctx, fixture.remoteDir, "log", "--oneline")).
+					To(Equal(beforeRemoteLog))
+			},
+		)
 	})
 
 	Context("Archive inherited git environment", func() {
 		It("Archive ignores an inherited GIT_DIR", func() {
 			prev, had := os.LookupEnv("GIT_DIR")
-			Expect(os.Setenv("GIT_DIR", filepath.Join(fixture.checkoutDir, "does-not-exist"))).To(Succeed())
+			Expect(
+				os.Setenv("GIT_DIR", filepath.Join(fixture.checkoutDir, "does-not-exist")),
+			).To(Succeed())
 			DeferCleanup(func() {
 				if had {
 					_ = os.Setenv("GIT_DIR", prev)

@@ -155,7 +155,12 @@ func (t *taskStorage) moveArchivedTaskBackIfOpen(
 		ctx, vaultPath, task.FilePath, t.config.TasksDir,
 	)
 	if err != nil {
-		return false, errors.Wrapf(ctx, err, "resolve live path for archived task %s", task.FilePath)
+		return false, errors.Wrapf(
+			ctx,
+			err,
+			"resolve live path for archived task %s",
+			task.FilePath,
+		)
 	}
 	if !archived || archiveWriteStatusTerminal(task) {
 		return false, nil
@@ -208,9 +213,11 @@ func (t *taskStorage) writeArchivedTaskBack(
 	current, verifyErr := os.ReadFile(task.FilePath)
 	if !archiveExisted || verifyErr != nil || !bytes.Equal(current, original) {
 		return errors.Wrapf(
-			ctx, removeErr,
+			ctx,
+			removeErr,
 			"remove archived task %s failed; kept live copy at %s because the archived copy could not be verified",
-			task.FilePath, livePath,
+			task.FilePath,
+			livePath,
 		)
 	}
 	if rollbackErr := os.Remove(livePath); rollbackErr != nil {

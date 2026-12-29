@@ -63,14 +63,14 @@ type levelFunGateRule struct {
 }
 
 var levelTaskFunGateRule = levelFunGateRule{
-	pageType:  PageTypeTask,
+	pageType:  string(PageTypeTask),
 	issueType: IssueTypeLevelTaskMissingFunGate,
 	subject:   "level_shipping task",
 	closeVerb: "ship",
 }
 
 var levelGoalFunGateRule = levelFunGateRule{
-	pageType:  PageTypeGoal,
+	pageType:  string(PageTypeGoal),
 	issueType: IssueTypeLevelGoalMissingFunGate,
 	subject:   "level_shipping goal",
 	closeVerb: "close",
@@ -79,9 +79,9 @@ var levelGoalFunGateRule = levelFunGateRule{
 // levelFunGateRuleFor returns the rule that applies to the page type.
 func levelFunGateRuleFor(pageType string) (levelFunGateRule, bool) {
 	switch pageType {
-	case PageTypeTask:
+	case string(PageTypeTask):
 		return levelTaskFunGateRule, true
-	case PageTypeGoal:
+	case string(PageTypeGoal):
 		return levelGoalFunGateRule, true
 	default:
 		return levelFunGateRule{}, false

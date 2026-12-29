@@ -37,6 +37,19 @@ type ArchiveConfig struct {
 	AfterDays int  `yaml:"after_days,omitempty" json:"after_days,omitempty"`
 }
 
+// LogConfig is the optional per-vault log setting. An absent Log field
+// (nil) means every log move is off.
+type LogConfig struct {
+	Move *LogMoveConfig `yaml:"move,omitempty" json:"move,omitempty"`
+}
+
+// LogMoveConfig switches the log move operation on per page type.
+type LogMoveConfig struct {
+	Topics bool `yaml:"topics,omitempty" json:"topics,omitempty"`
+	Goals  bool `yaml:"goals,omitempty"  json:"goals,omitempty"`
+	Tasks  bool `yaml:"tasks,omitempty"  json:"tasks,omitempty"`
+}
+
 // Vault represents a single vault configuration.
 type Vault struct {
 	Path          string `yaml:"path"                           json:"path"`
@@ -78,6 +91,8 @@ type Vault struct {
 	// Archive is the optional archive setting. Absent (nil) means archiving is
 	// off and nothing is moved.
 	Archive *ArchiveConfig `yaml:"archive,omitempty"              json:"archive,omitempty"`
+	// Log is the optional log setting. Absent (nil) means every log move is off.
+	Log *LogConfig `yaml:"log,omitempty"                  json:"log,omitempty"`
 }
 
 // GetTasksDir returns the tasks directory, defaulting to "Tasks" if not set.
@@ -142,6 +157,30 @@ func (v *Vault) GetTopicsDir() string {
 		return v.TopicsDir
 	}
 	return "23 Topics"
+}
+
+// GetLogMoveTopics reports whether the move is switched on for topic pages.
+func (v *Vault) GetLogMoveTopics() bool {
+	if v.Log == nil || v.Log.Move == nil {
+		return false
+	}
+	return v.Log.Move.Topics
+}
+
+// GetLogMoveGoals reports whether the move is switched on for goal pages.
+func (v *Vault) GetLogMoveGoals() bool {
+	if v.Log == nil || v.Log.Move == nil {
+		return false
+	}
+	return v.Log.Move.Goals
+}
+
+// GetLogMoveTasks reports whether the move is switched on for task pages.
+func (v *Vault) GetLogMoveTasks() bool {
+	if v.Log == nil || v.Log.Move == nil {
+		return false
+	}
+	return v.Log.Move.Tasks
 }
 
 // GetExcludes returns the list of excluded directory prefixes.

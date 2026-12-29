@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- feat: add the shared page log path, dated entry parser and formatter, log link helper and append operation for topic, goal and task pages.
+- feat: add `LogTailOperation` to return the newest dated entries of a page log by reading only the last 256 KiB of the file.
+- feat: add the log config block (`log.move.topics`, `log.move.goals`, `log.move.tasks`) and the log move operation that moves dated entries from a page's `# Progress` section into its log file, writing the log before the page, skipping changed or unparseable pages, reporting every skip and supporting a dry run.
+
 ## v0.8.0
 
 - feat: completing a topic stamps `completed: "<date>"` in the same write as the status, as completing a goal already does, on both the direct close and the goal cascade; an already completed topic keeps its date. `ops.NewTopicCompleteOperation` now takes a `libtime.CurrentDateTime`.

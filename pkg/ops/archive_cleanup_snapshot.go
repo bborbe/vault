@@ -279,7 +279,12 @@ func parseArchiveCatFileBatch(
 			return nil, errors.Wrapf(ctx, readErr, "read cat-file terminator for %s", sha)
 		}
 		if terminator != '\n' {
-			return nil, errors.Errorf(ctx, "malformed cat-file terminator for %s: %q", sha, terminator)
+			return nil, errors.Errorf(
+				ctx,
+				"malformed cat-file terminator for %s: %q",
+				sha,
+				terminator,
+			)
 		}
 		result[sha] = content
 	}

@@ -23,6 +23,7 @@ The shared vault packages are being moved into this module from `vault-cli`. Unt
 - [Status and phase](docs/status-and-phase.md) — the status and phase values and the lifecycle
 - [Goals and topics](docs/goals-and-topics.md) — goals and the topics that group them
 - [Example task](docs/example-task.md) — a complete task file in the format
+- [Log files](docs/log-files.md) — the page log files, entry format and `log.move` config block
 
 ### Writing guides
 
