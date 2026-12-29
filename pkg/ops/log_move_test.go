@@ -626,6 +626,45 @@ var _ = Describe("Log move", func() {
 		Expect(page).NotTo(ContainSubstring("stray entry"))
 	})
 
+	It("ends a stray entry at a plain paragraph or a heading and keeps both", func() {
+		pageName := "Prose After"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry in Progress\n\n" +
+			"# Related\n\n- 2026-12-11 19:20 (topic manager) — stray entry\n\n" +
+			"A plain paragraph stays on the page.\n\n# Next Section\n\nMore prose.\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(2))
+		Expect(result.Moved[1].Entry).To(Equal("- 2026-12-11 19:20 (topic manager) — stray entry"))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("A plain paragraph stays on the page."))
+		Expect(page).To(ContainSubstring("# Next Section"))
+		Expect(page).To(ContainSubstring("More prose."))
+		Expect(page).NotTo(ContainSubstring("stray entry"))
+	})
+
+	It("keeps a blank line then an indented line inside a stray entry", func() {
+		pageName := "Blank Then Indented"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry in Progress\n\n" +
+			"# Related\n\n- 2026-12-11 19:20 (topic manager) — stray entry\n\n" +
+			"  - an indented line after a blank line\n" +
+			"**Theme:** [[X]]\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(2))
+		Expect(result.Moved[1].Entry).To(Equal(
+			"- 2026-12-11 19:20 (topic manager) — stray entry\n\n" +
+				"  - an indented line after a blank line",
+		))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("**Theme:** [[X]]\n"))
+	})
+
 	It("leaves a dated bullet before # Progress alone", func() {
 		pageName := "Before Progress"
 		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +

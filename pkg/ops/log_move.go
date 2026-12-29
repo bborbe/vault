@@ -9,7 +9,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/bborbe/errors"
@@ -299,23 +298,24 @@ func extractProgressEntries(
 	return entries, updated, nil
 }
 
-// boldLabelRegex matches a column-0 bold label line such as `**Theme:** [[X]]`
-// or `**Label**: value`.
-var boldLabelRegex = regexp.MustCompile(`^\*\*[^*]+\*\*`)
+// isBlankLine reports whether line is empty or whitespace only.
+func isBlankLine(line string) bool {
+	return strings.TrimSpace(line) == ""
+}
 
-// boldLabelLine reports whether line is a column-0 bold label. In the sections
-// after # Progress a stray entry ends there, so a link line the page keeps
-// below an entry is not moved to the log with it.
-func boldLabelLine(line string) bool {
-	return boldLabelRegex.MatchString(strings.TrimSuffix(line, "\r"))
+// isIndentedLine reports whether line starts with a space or a tab.
+func isIndentedLine(line string) bool {
+	return strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")
 }
 
 // findMoveEntries returns the body-line ranges of the dated entries to move:
-// every dated entry inside the # Progress section, plus every top-level dated
-// bullet in the sections after it (the # Related section and anything later).
-// A plain bullet, a column-0 bold label line or prose in those sections is not
-// an entry and stays; an indented sub-bullet stays part of its entry. Sections
-// before # Progress are not read.
+// every dated entry inside the # Progress section, plus every stray dated
+// bullet in the sections after it. In the sections after # Progress an entry
+// is the dated bullet line plus the lines that follow it while they are blank
+// or indented; it ends at the first non-blank line at column 0, whatever that
+// line is (a link, a label, a paragraph or a heading — all stay on the page).
+// Blank lines at the end belong to the page, not to the entry. Sections before
+// # Progress are not read, and the # Progress rule is unchanged.
 func findMoveEntries(bodyLines []string, startLine, endLine int) []datedEntryRange {
 	sectionRanges := findDatedEntries(bodyLines[startLine+1 : endLine])
 	ranges := make([]datedEntryRange, 0, len(sectionRanges))
@@ -331,12 +331,12 @@ func findMoveEntries(bodyLines []string, startLine, endLine int) []datedEntryRan
 			i++
 			continue
 		}
-		end := len(rest)
-		for j := i + 1; j < len(rest); j++ {
-			if datedEntryEnds(datedEntryBullet, rest[j]) || boldLabelLine(rest[j]) {
-				end = j
-				break
-			}
+		end := i + 1
+		for end < len(rest) && (isBlankLine(rest[end]) || isIndentedLine(rest[end])) {
+			end++
+		}
+		for end > i+1 && isBlankLine(rest[end-1]) {
+			end--
 		}
 		ranges = append(ranges, datedEntryRange{Start: endLine + i, End: endLine + end})
 		i = end
