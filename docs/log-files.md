@@ -42,14 +42,26 @@ unchanged from the page:
 - 2026-01-01 09:15–10:45 — bullet with a time range
 - 2026-01-01T09:15:30Z — ISO timestamp
 - 2026-01-01T09:15+01:00 — ISO timestamp with offset
+- 2026-01-01 14:16 (manager 6da09b05): bullet with an attribution
+- 2026-01-01 (manager 6da09b05): attribution without a time
+- 2026-01-01T14:16Z (goal manager, **SC7(a) ticked**). period-separated text
+- 2026-01-01 13:20 local (goal manager `49b471f1`) — time-zone word
+- 2026-01-01 22:0x — fuzzy minute
+- 2026-01-01/02 — date range
 ## 2026-01-01 09:15 — heading entry
 ```
 
-The separator after the date or time is `:` or a space, an em dash (U+2014,
-`—`), and a space. The time range in a bullet uses an en dash (U+2013, `–`)
-between the two times. A dated heading entry runs to the next heading; a dated
-bullet entry runs to the next top-level list item or heading, so a heading line
-ends a bullet entry.
+The separator after the date, time and optional attribution is `:`, a space, an
+em dash (U+2014, `—`) between two spaces, or a period and a space. A time may be
+`HH:MM`, `HH:MM–HH:MM`, `~HH:MM`, a fuzzy `HH:Mx` minute, or
+`THH:MM[:SS][Z|±HH:MM]`, followed by an optional zone word (`local`, `UTC`,
+`CET`, `manager`). An optional parenthetical attribution — `(manager 6da09b05)`,
+`(goal manager, session `476751ff`)` — may sit between the time and the
+separator; its body may carry parentheses of its own (`SC7(a)`), and the
+closing parenthesis is the one followed by the separator. The time range in a
+bullet uses an en dash (U+2013, `–`) between the two times. A dated heading
+entry runs to the next heading; a dated bullet entry runs to the next top-level
+list item or heading, so a heading line ends a bullet entry.
 
 ## Config block
 
