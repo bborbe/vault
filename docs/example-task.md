@@ -16,6 +16,7 @@ blocked_by:
 planned_date: 2026-01-02
 ---
 Tags: [[Task]] [[Category]]
+Log: [[Example Task Log]]
 
 ---
 
@@ -44,10 +45,6 @@ Closes SC1 of [[Parent Goal]]: a failed run shows the steps that led to the fail
 - [ ] Add the flag and the diagnostic output — SC1
 - [ ] Verify the default output is unchanged — SC2
 - [ ] Ship the pull request — DoD1, DoD2
-
-# Progress
-
-- 2026-01-01 — Created. The flag is not implemented yet.
 
 # Open Questions
 
