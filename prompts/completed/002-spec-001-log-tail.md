@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [001-page-log-files]
+summary: Added LogTailOperation that returns the newest dated log entries by reading at most 256 KiB from the end of the file, with Ginkgo tests and a changelog entry.
+execution_id: aaf5f7cc-0558-5eda-affd-84df5361f92f-exec-002-spec-001-log-tail
+dark-factory-version: dev
 created: "2026-12-28T23:10:58Z"
 queued: "2026-12-29T00:34:11Z"
+started: "2026-12-29T01:00:15Z"
+completed: "2026-12-29T01:15:15Z"
 branch: dark-factory/page-log-files
 task: aaf5f7cc-0558-5eda-affd-84df5361f92f
 ---
