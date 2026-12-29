@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.8.0
 
 - feat: completing a topic stamps `completed: "<date>"` in the same write as the status, as completing a goal already does, on both the direct close and the goal cascade; an already completed topic keeps its date. `ops.NewTopicCompleteOperation` now takes a `libtime.CurrentDateTime`.
 
