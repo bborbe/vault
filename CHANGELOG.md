@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - feat: add the shared page log path, dated entry parser and formatter, log link helper and append operation for topic, goal and task pages.
 - feat: add `LogTailOperation` to return the newest dated entries of a page log by reading only the last 256 KiB of the file.
+- feat: add the log config block (`log.move.topics`, `log.move.goals`, `log.move.tasks`) and the log move operation that moves dated entries from a page's `# Progress` section into its log file, writing the log before the page, skipping changed or unparseable pages, reporting every skip and supporting a dry run.
 
 ## v0.7.2
 

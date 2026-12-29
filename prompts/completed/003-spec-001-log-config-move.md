@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [001-page-log-files]
+summary: Added the per-vault log config block and getters, the log move operation with safety rules, tests, changelog entry, and docs/log-files.md linked from README.
+execution_id: aaf5f7cc-0558-5eda-affd-84df5361f92f-exec-003-spec-001-log-config-move
+dark-factory-version: dev
 created: "2026-12-28T23:10:58Z"
 queued: "2026-12-29T00:48:12Z"
+started: "2026-12-29T01:15:16Z"
+completed: "2026-12-29T01:28:46Z"
 branch: dark-factory/page-log-files
 task: aaf5f7cc-0558-5eda-affd-84df5361f92f
 ---
