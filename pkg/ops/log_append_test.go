@@ -95,6 +95,8 @@ var _ = Describe("Log entry format", func() {
 		Entry("fuzzy minute", "- 2026-01-01 22:0x — fuzzy minute"),
 		Entry("approximate time", "- 2026-01-01 ~23:00: approximate time"),
 		Entry("date range", "- 2026-01-01/02 — date range"),
+		Entry("bold after date", "- 2026-01-01 **bold text directly after the date**"),
+		Entry("bold after time", "- 2026-01-01 14:59 **bold text after a time**"),
 	)
 
 	It("does not treat a bare-space dated planning bullet as a log entry", func() {

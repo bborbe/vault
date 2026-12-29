@@ -265,10 +265,11 @@ func (o *logMoveOperation) movePage(
 	return nil
 }
 
-// extractProgressEntries returns the dated entries of content's # Progress
-// section and the page bytes with those entries removed and the log link
-// added. When the section holds no dated entry it returns no entries and the
-// content unchanged.
+// extractProgressEntries returns the dated entries to move from content: every
+// dated entry in the # Progress section and every top-level dated bullet in
+// the sections after it. It also returns the page bytes with those entries
+// removed and the log link added. When there is no dated entry it returns no
+// entries and the content unchanged.
 func extractProgressEntries(
 	ctx context.Context,
 	content []byte,
@@ -284,18 +285,63 @@ func extractProgressEntries(
 	if !found {
 		return nil, content, nil
 	}
-	sectionLines := bodyLines[startLine+1 : endLine]
-	ranges := findDatedEntries(sectionLines)
+	ranges := findMoveEntries(bodyLines, startLine, endLine)
 	if len(ranges) == 0 {
 		return nil, content, nil
 	}
-	entries := extractEntryTexts(sectionLines, ranges, endLine == len(bodyLines))
-	withoutEntries := removeLineRanges(content, bodyStart, bodyLines, startLine+1, ranges)
+	entries := extractEntryTexts(bodyLines, ranges, true)
+	withoutEntries := removeLineRanges(content, bodyStart, bodyLines, 0, ranges)
 	updated, err := addLogLink(ctx, withoutEntries, pageName)
 	if err != nil {
 		return nil, nil, errors.Wrapf(ctx, err, "add log link to page %s", pageName)
 	}
 	return entries, updated, nil
+}
+
+// isBlankLine reports whether line is empty or whitespace only.
+func isBlankLine(line string) bool {
+	return strings.TrimSpace(line) == ""
+}
+
+// isIndentedLine reports whether line starts with a space or a tab.
+func isIndentedLine(line string) bool {
+	return strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")
+}
+
+// findMoveEntries returns the body-line ranges of the dated entries to move:
+// every dated entry inside the # Progress section, plus every stray dated
+// bullet in the sections after it. In the sections after # Progress an entry
+// is the dated bullet line plus the lines that follow it while they are blank
+// or indented; it ends at the first non-blank line at column 0, whatever that
+// line is (a link, a label, a paragraph or a heading — all stay on the page).
+// Blank lines at the end belong to the page, not to the entry. Sections before
+// # Progress are not read, and the # Progress rule is unchanged.
+func findMoveEntries(bodyLines []string, startLine, endLine int) []datedEntryRange {
+	sectionRanges := findDatedEntries(bodyLines[startLine+1 : endLine])
+	ranges := make([]datedEntryRange, 0, len(sectionRanges))
+	for _, r := range sectionRanges {
+		ranges = append(ranges, datedEntryRange{
+			Start: r.Start + startLine + 1,
+			End:   r.End + startLine + 1,
+		})
+	}
+	rest := bodyLines[endLine:]
+	for i := 0; i < len(rest); {
+		if datedEntryKindOf(rest[i]) != datedEntryBullet {
+			i++
+			continue
+		}
+		end := i + 1
+		for end < len(rest) && (isBlankLine(rest[end]) || isIndentedLine(rest[end])) {
+			end++
+		}
+		for end > i+1 && isBlankLine(rest[end-1]) {
+			end--
+		}
+		ranges = append(ranges, datedEntryRange{Start: endLine + i, End: endLine + end})
+		i = end
+	}
+	return ranges
 }
 
 // progressSectionBounds returns the heading line and exclusive end line of the

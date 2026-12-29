@@ -44,10 +44,12 @@ const datedZonePattern = `(?: local| UTC| CET| manager)?`
 const datedAttributionPattern = `(?: \(.*?\))?`
 
 // datedSuffixPattern matches the ISO date (optionally a `YYYY-MM-DD/DD` range),
-// optional time, zone and attribution, and the `:`, ` — ` or `. ` separator that
-// identify a dated entry. A bare space is not a separator: `- 2026-06-15 Renew
-// domain` is an ordinary planning bullet, not a log entry.
-const datedSuffixPattern = `\d{4}-\d{2}-\d{2}(?:/\d{2})?` + datedTimePattern + datedZonePattern + datedAttributionPattern + `(?::| — |\. )`
+// optional time, zone and attribution, and the `:`, ` — `, `. ` or ` **`
+// separator that identify a dated entry. A bare space is not a separator:
+// `- 2026-06-15 Renew domain` is an ordinary planning bullet, not a log entry.
+// Bold text directly after the date or time (`- 2026-11-29 **…**`) is a
+// separator of its own.
+const datedSuffixPattern = `\d{4}-\d{2}-\d{2}(?:/\d{2})?` + datedTimePattern + datedZonePattern + datedAttributionPattern + `(?::| — |\. | \*\*)`
 
 var (
 	// datedBulletRegex matches a dated top-level bullet entry.
