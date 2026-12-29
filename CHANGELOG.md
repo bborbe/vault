@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.9.0
 
 - feat: add the shared page log path, dated entry parser and formatter, log link helper and append operation for topic, goal and task pages.
 - feat: add `LogTailOperation` to return the newest dated entries of a page log by reading only the last 256 KiB of the file.
