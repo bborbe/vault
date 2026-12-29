@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.10.3
 
 - docs: the task writing guide, task format and worked example put the dated log of work done in the task's log file (`logs/tasks/<task name> Log.md`) written with `vault-cli log append`; the task page carries no `# Progress` section and keeps the `Log:` link line that command adds.
 
