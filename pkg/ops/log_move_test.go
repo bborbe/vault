@@ -543,4 +543,156 @@ var _ = Describe("Log move", func() {
 		Expect(result.Moved[0].Page).To(Equal("Completed"))
 		Expect(result.Skipped).To(BeEmpty())
 	})
+
+	It("moves a dated bullet under # Related and leaves the links there", func() {
+		pageName := "Related Stray"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n### 2026-10-04 — Created\n\nCreated by the plan.\n\n" +
+			"# Related\n\n**Themes**: [[Theme]]\n- [[Some Link]]\n" +
+			"- 2026-12-11 19:20 (topic manager) — stray entry under Related\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Entry).To(Equal(
+			"- 2026-12-11 19:20 (topic manager) — stray entry under Related",
+		))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("**Themes**: [[Theme]]\n- [[Some Link]]\n"))
+		Expect(page).NotTo(ContainSubstring("stray entry under Related"))
+		Expect(page).To(ContainSubstring("Log: [[Related Stray Log]]\n"))
+		Expect(logReadFile(taskLogPath(vaultPath, pageName))).To(Equal(
+			"---\npage_type: log\n---\n\n" +
+				"- 2026-12-11 19:20 (topic manager) — stray entry under Related\n",
+		))
+	})
+
+	It("ends a stray entry in a later section at a bold label line", func() {
+		pageName := "Bold Label"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry in Progress\n\n" +
+			"# Related\n\n- 2026-12-11 19:20 (topic manager) — stray entry\n" +
+			"**Theme:** [[X]]\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(2))
+		Expect(result.Moved[1].Entry).To(Equal("- 2026-12-11 19:20 (topic manager) — stray entry"))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("**Theme:** [[X]]\n"))
+		Expect(page).NotTo(ContainSubstring("stray entry"))
+	})
+
+	It("ends a stray entry in a later section at a normal bullet", func() {
+		pageName := "Normal Bullet"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry in Progress\n\n" +
+			"# Related\n\n- 2026-12-11 19:20 (topic manager) — stray entry\n" +
+			"- [[Link]]\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(2))
+		Expect(result.Moved[1].Entry).To(Equal("- 2026-12-11 19:20 (topic manager) — stray entry"))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("- [[Link]]\n"))
+		Expect(page).NotTo(ContainSubstring("stray entry"))
+	})
+
+	It("moves a stray entry's indented sub-bullets with the entry", func() {
+		pageName := "Indented Sub"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry in Progress\n\n" +
+			"# Related\n\n" +
+			"- 2026-12-13T22:20Z (goal manager) — stray entry\n" +
+			"  - **a sub-bullet** stays in the entry\n" +
+			"  - ⚠️ another sub-bullet\n" +
+			"- Goal: [[Some Goal]]\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(2))
+		Expect(result.Moved[1].Entry).To(Equal(
+			"- 2026-12-13T22:20Z (goal manager) — stray entry\n" +
+				"  - **a sub-bullet** stays in the entry\n" +
+				"  - ⚠️ another sub-bullet",
+		))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("- Goal: [[Some Goal]]\n"))
+		Expect(page).NotTo(ContainSubstring("stray entry"))
+	})
+
+	It("ends a stray entry at a plain paragraph or a heading and keeps both", func() {
+		pageName := "Prose After"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry in Progress\n\n" +
+			"# Related\n\n- 2026-12-11 19:20 (topic manager) — stray entry\n\n" +
+			"A plain paragraph stays on the page.\n\n# Next Section\n\nMore prose.\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(2))
+		Expect(result.Moved[1].Entry).To(Equal("- 2026-12-11 19:20 (topic manager) — stray entry"))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("A plain paragraph stays on the page."))
+		Expect(page).To(ContainSubstring("# Next Section"))
+		Expect(page).To(ContainSubstring("More prose."))
+		Expect(page).NotTo(ContainSubstring("stray entry"))
+	})
+
+	It("keeps a blank line then an indented line inside a stray entry", func() {
+		pageName := "Blank Then Indented"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — entry in Progress\n\n" +
+			"# Related\n\n- 2026-12-11 19:20 (topic manager) — stray entry\n\n" +
+			"  - an indented line after a blank line\n" +
+			"**Theme:** [[X]]\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(2))
+		Expect(result.Moved[1].Entry).To(Equal(
+			"- 2026-12-11 19:20 (topic manager) — stray entry\n\n" +
+				"  - an indented line after a blank line",
+		))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("**Theme:** [[X]]\n"))
+	})
+
+	It("leaves a dated bullet before # Progress alone", func() {
+		pageName := "Before Progress"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Impact\n\n- 2026-12-01 — a dated note before Progress\n\n" +
+			"# Progress\n\n- 2026-12-02 — an entry in Progress\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Entry).To(Equal("- 2026-12-02 — an entry in Progress"))
+		page := logReadFile(taskPagePath(vault, pageName))
+		Expect(page).To(ContainSubstring("- 2026-12-01 — a dated note before Progress"))
+		Expect(page).NotTo(ContainSubstring("- 2026-12-02 — an entry in Progress"))
+	})
+
+	It("moves a dated bullet with bold text directly after the date", func() {
+		pageName := "Bold Entry"
+		pageContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-11-29 **Channel deferred by the operator.**\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Entry).To(Equal("- 2026-11-29 **Channel deferred by the operator.**"))
+		Expect(logReadFile(taskLogPath(vaultPath, pageName))).To(Equal(
+			"---\npage_type: log\n---\n\n- 2026-11-29 **Channel deferred by the operator.**\n",
+		))
+	})
 })
