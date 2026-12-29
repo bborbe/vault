@@ -449,7 +449,7 @@ var _ = Describe("Log move", func() {
 		Expect(result.Skipped).To(BeEmpty())
 	})
 
-	It("moves only the named pages when a page filter is given", func() {
+	It("moves only the named pages when a page filter is given and leaves the rest byte-identical", func() {
 		pageOneContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
 			"# Progress\n\n- 2026-01-01 — first entry\n"
 		pageTwoContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
@@ -465,16 +465,56 @@ var _ = Describe("Log move", func() {
 		Expect(logReadFile(taskPagePath(vault, "Task Two"))).ToNot(Equal(pageTwoContent))
 	})
 
-	It("reports a requested page that matches no page as not found", func() {
-		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+	It("returns an error for an unknown page name and moves nothing", func() {
+		pageOneContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
 			"# Progress\n\n- 2026-01-01 — first entry\n"
-		Expect(logWriteFile(taskPagePath(vault, "Task One"), pageContent)).To(Succeed())
+		pageTwoContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-02 — second entry\n"
+		Expect(logWriteFile(taskPagePath(vault, "Task One"), pageOneContent)).To(Succeed())
+		Expect(logWriteFile(taskPagePath(vault, "Task Two"), pageTwoContent)).To(Succeed())
 
-		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false, "Missing")
-		Expect(err).To(BeNil())
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false, "Task One", "Missing")
+		Expect(err).ToNot(BeNil())
+		Expect(err.Error()).To(ContainSubstring("Missing"))
 		Expect(result.Moved).To(BeEmpty())
-		Expect(result.Skipped).To(HaveLen(1))
-		Expect(result.Skipped[0]).To(Equal(ops.LogMoveSkipped{Name: "Missing", Reason: "not found"}))
-		Expect(logReadFile(taskPagePath(vault, "Task One"))).To(Equal(pageContent))
+		Expect(logReadFile(taskPagePath(vault, "Task One"))).To(Equal(pageOneContent))
+		Expect(logReadFile(taskPagePath(vault, "Task Two"))).To(Equal(pageTwoContent))
+		_, statErr := os.Stat(taskLogPath(vaultPath, "Task One"))
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+	})
+
+	It("moves only open pages when no page filter is given and reports closed pages as skipped", func() {
+		openContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — open entry\n"
+		completedContent := "---\nstatus: completed\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-02 — completed entry\n"
+		abortedContent := "---\nstatus: aborted\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-03 — aborted entry\n"
+		Expect(logWriteFile(taskPagePath(vault, "Open"), openContent)).To(Succeed())
+		Expect(logWriteFile(taskPagePath(vault, "Completed"), completedContent)).To(Succeed())
+		Expect(logWriteFile(taskPagePath(vault, "Aborted"), abortedContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Page).To(Equal("Open"))
+		Expect(result.Skipped).To(ConsistOf(
+			ops.LogMoveSkipped{Name: "Completed", Reason: "closed"},
+			ops.LogMoveSkipped{Name: "Aborted", Reason: "closed"},
+		))
+		Expect(logReadFile(taskPagePath(vault, "Completed"))).To(Equal(completedContent))
+		Expect(logReadFile(taskPagePath(vault, "Aborted"))).To(Equal(abortedContent))
+	})
+
+	It("moves a closed page named explicitly by page filter", func() {
+		completedContent := "---\nstatus: completed\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-02 — completed entry\n"
+		Expect(logWriteFile(taskPagePath(vault, "Completed"), completedContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false, "Completed")
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Page).To(Equal("Completed"))
+		Expect(result.Skipped).To(BeEmpty())
 	})
 })
