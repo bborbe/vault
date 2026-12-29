@@ -448,4 +448,33 @@ var _ = Describe("Log move", func() {
 		Expect(result.Moved).To(BeEmpty())
 		Expect(result.Skipped).To(BeEmpty())
 	})
+
+	It("moves only the named pages when a page filter is given", func() {
+		pageOneContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — first entry\n"
+		pageTwoContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-02 — second entry\n"
+		Expect(logWriteFile(taskPagePath(vault, "Task One"), pageOneContent)).To(Succeed())
+		Expect(logWriteFile(taskPagePath(vault, "Task Two"), pageTwoContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false, "Task Two")
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		Expect(result.Moved[0].Page).To(Equal("Task Two"))
+		Expect(logReadFile(taskPagePath(vault, "Task One"))).To(Equal(pageOneContent))
+		Expect(logReadFile(taskPagePath(vault, "Task Two"))).ToNot(Equal(pageTwoContent))
+	})
+
+	It("reports a requested page that matches no page as not found", func() {
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-01 — first entry\n"
+		Expect(logWriteFile(taskPagePath(vault, "Task One"), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false, "Missing")
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(HaveLen(1))
+		Expect(result.Skipped[0]).To(Equal(ops.LogMoveSkipped{Name: "Missing", Reason: "not found"}))
+		Expect(logReadFile(taskPagePath(vault, "Task One"))).To(Equal(pageContent))
+	})
 })

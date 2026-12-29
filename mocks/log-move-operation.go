@@ -10,12 +10,13 @@ import (
 )
 
 type LogMoveOperation struct {
-	ExecuteStub        func(context.Context, *config.Vault, bool) (ops.LogMoveResult, error)
+	ExecuteStub        func(context.Context, *config.Vault, bool, ...string) (ops.LogMoveResult, error)
 	executeMutex       sync.RWMutex
 	executeArgsForCall []struct {
 		arg1 context.Context
 		arg2 *config.Vault
 		arg3 bool
+		arg4 []string
 	}
 	executeReturns struct {
 		result1 ops.LogMoveResult
@@ -29,20 +30,21 @@ type LogMoveOperation struct {
 	invocationsMutex sync.RWMutex
 }
 
-func (fake *LogMoveOperation) Execute(arg1 context.Context, arg2 *config.Vault, arg3 bool) (ops.LogMoveResult, error) {
+func (fake *LogMoveOperation) Execute(arg1 context.Context, arg2 *config.Vault, arg3 bool, arg4 ...string) (ops.LogMoveResult, error) {
 	fake.executeMutex.Lock()
 	ret, specificReturn := fake.executeReturnsOnCall[len(fake.executeArgsForCall)]
 	fake.executeArgsForCall = append(fake.executeArgsForCall, struct {
 		arg1 context.Context
 		arg2 *config.Vault
 		arg3 bool
-	}{arg1, arg2, arg3})
+		arg4 []string
+	}{arg1, arg2, arg3, arg4})
 	stub := fake.ExecuteStub
 	fakeReturns := fake.executeReturns
-	fake.recordInvocation("Execute", []interface{}{arg1, arg2, arg3})
+	fake.recordInvocation("Execute", []interface{}{arg1, arg2, arg3, arg4})
 	fake.executeMutex.Unlock()
 	if stub != nil {
-		return stub(arg1, arg2, arg3)
+		return stub(arg1, arg2, arg3, arg4...)
 	}
 	if specificReturn {
 		return ret.result1, ret.result2
@@ -56,17 +58,17 @@ func (fake *LogMoveOperation) ExecuteCallCount() int {
 	return len(fake.executeArgsForCall)
 }
 
-func (fake *LogMoveOperation) ExecuteCalls(stub func(context.Context, *config.Vault, bool) (ops.LogMoveResult, error)) {
+func (fake *LogMoveOperation) ExecuteCalls(stub func(context.Context, *config.Vault, bool, ...string) (ops.LogMoveResult, error)) {
 	fake.executeMutex.Lock()
 	defer fake.executeMutex.Unlock()
 	fake.ExecuteStub = stub
 }
 
-func (fake *LogMoveOperation) ExecuteArgsForCall(i int) (context.Context, *config.Vault, bool) {
+func (fake *LogMoveOperation) ExecuteArgsForCall(i int) (context.Context, *config.Vault, bool, []string) {
 	fake.executeMutex.RLock()
 	defer fake.executeMutex.RUnlock()
 	argsForCall := fake.executeArgsForCall[i]
-	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3
+	return argsForCall.arg1, argsForCall.arg2, argsForCall.arg3, argsForCall.arg4
 }
 
 func (fake *LogMoveOperation) ExecuteReturns(result1 ops.LogMoveResult, result2 error) {

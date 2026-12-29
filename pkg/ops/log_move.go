@@ -41,7 +41,7 @@ type LogMoveResult struct {
 // LogMoveOperation moves dated entries out of a page's # Progress section
 // into the page's log file.
 type LogMoveOperation interface {
-	Execute(ctx context.Context, vault *config.Vault, dryRun bool) (LogMoveResult, error)
+	Execute(ctx context.Context, vault *config.Vault, dryRun bool, pages ...string) (LogMoveResult, error)
 }
 
 // LogPageStore reads and writes raw page files. Production uses os.ReadFile
@@ -68,28 +68,49 @@ type logMoveOperation struct {
 }
 
 // Execute moves dated entries from the # Progress section of every page of the
-// page types whose flag is on into the page's log file. The log file is written
-// before the page; a page that changed since it was read or cannot be parsed is
-// skipped and reported.
+// page types whose flag is on into the page's log file. When pages are given,
+// only those page names are moved; a requested name that matches no page in an
+// enabled folder is reported as skipped with reason "not found". The log file
+// is written before the page; a page that changed since it was read or cannot
+// be parsed is skipped and reported.
 func (o *logMoveOperation) Execute(
 	ctx context.Context,
 	vault *config.Vault,
 	dryRun bool,
+	pages ...string,
 ) (LogMoveResult, error) {
 	result := LogMoveResult{DryRun: dryRun}
 	pageTypes := enabledLogPageTypes(vault)
 	if len(pageTypes) == 0 {
 		return result, nil
 	}
+	selected := map[string]bool{}
+	for _, page := range pages {
+		selected[page] = true
+	}
+	matched := map[string]bool{}
 	for _, pageType := range pageTypes {
 		pageNames, err := listLogMovePages(ctx, vault.Path, pageType.dir)
 		if err != nil {
 			return LogMoveResult{}, err
 		}
 		for _, pageName := range pageNames {
+			if len(selected) > 0 && !selected[pageName] {
+				continue
+			}
+			matched[pageName] = true
 			if err := o.movePage(ctx, vault, pageType.pageType, pageName, dryRun, &result); err != nil {
 				return LogMoveResult{}, err
 			}
+		}
+	}
+	if len(selected) > 0 {
+		for _, page := range pages {
+			if matched[page] {
+				continue
+			}
+			matched[page] = true
+			appendLogMoveSkip(&result, page, "not found")
 		}
 	}
 	return result, nil
