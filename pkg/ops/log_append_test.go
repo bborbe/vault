@@ -97,6 +97,11 @@ var _ = Describe("Log entry format", func() {
 		Entry("date range", "- 2026-01-01/02 — date range"),
 	)
 
+	It("does not treat a bare-space dated planning bullet as a log entry", func() {
+		Expect(ops.ParseLogEntries("- 2026-06-15 Renew domain")).To(BeEmpty())
+		Expect(ops.ParseLogEntries("## 2026-06-15 Sprint notes")).To(BeEmpty())
+	})
+
 	DescribeTable(
 		"FormatLogEntry renders a dated bullet",
 		func(date, text, expected string) {

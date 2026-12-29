@@ -51,8 +51,10 @@ unchanged from the page:
 ## 2026-01-01 09:15 — heading entry
 ```
 
-The separator after the date, time and optional attribution is `:`, a space, an
-em dash (U+2014, `—`) between two spaces, or a period and a space. A time may be
+The separator after the date, time and optional attribution is `:`, an em dash
+(U+2014, `—`) between two spaces, or a period and a space — never a bare space,
+so an ordinary planning bullet like `- 2026-06-15 Renew domain` is not a log
+entry. A time may be
 `HH:MM`, `HH:MM–HH:MM`, `~HH:MM`, a fuzzy `HH:Mx` minute, or
 `THH:MM[:SS][Z|±HH:MM]`, followed by an optional zone word (`local`, `UTC`,
 `CET`, `manager`). An optional parenthetical attribution — `(manager 6da09b05)`,

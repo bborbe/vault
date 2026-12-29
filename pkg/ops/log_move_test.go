@@ -375,6 +375,20 @@ var _ = Describe("Log move", func() {
 		Expect(os.IsNotExist(statErr)).To(BeTrue())
 	})
 
+	It("leaves an ordinary dated planning bullet with a bare space on the page", func() {
+		pageName := "Bare Space"
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-06-15 Renew domain\n- 2026-06-15 Sprint notes\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(logReadFile(taskPagePath(vault, pageName))).To(Equal(pageContent))
+		_, statErr := os.Stat(taskLogPath(vaultPath, pageName))
+		Expect(os.IsNotExist(statErr)).To(BeTrue())
+	})
+
 	It("leaves the page byte-identical when there is no # Progress section", func() {
 		pageName := "No Progress"
 		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
