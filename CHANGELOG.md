@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- docs: the task writing guide, task format and worked example put the dated log of work done in the task's log file (`logs/tasks/<task name> Log.md`) written with `vault-cli log append`; the task page carries no `# Progress` section and keeps the `Log:` link line that command adds.
+
 ## v0.10.2
 
 - fix: `log move` finds two more dated-entry forms real pages carry: a stray top-level dated bullet in any section after `# Progress` — the entry is the dated bullet line plus the lines that follow while they are blank or indented; it ends at the first non-blank line at column 0 (a link, a label, a paragraph or a heading, which all stay on the page) — and bold text directly after the date or time (`- 2026-11-29 **…**`). A page with no `# Progress` section and sections before `# Progress` are still left alone. Before: 23 dated entries on five open pages stayed behind.

@@ -71,9 +71,10 @@ After the frontmatter and a separator line, a task page carries these sections i
 5. `# Definition of Done` — closure steps: how the outcome is verified to have shipped. Required for shipping-class tasks.
 6. `# Out of Scope` — concrete deferrals.
 7. `# Tasks` — actionable subtask checkboxes; each names the criterion it closes.
-8. `# Progress` — dated log of work done.
-9. `# Open Questions` — optional; each question is answered on the same line as `- <question> → **<answer>**`.
-10. `# Related` — optional; sister tasks, docs and runbooks.
+8. `# Open Questions` — optional; each question is answered on the same line as `- <question> → **<answer>**`.
+9. `# Related` — optional; sister tasks, docs and runbooks.
+
+The dated log of work done is not on the page: it lives in the task's log file, `logs/tasks/<task name> Log.md`, written with `vault-cli log append "<task>" --vault "<vault>" --text "<what happened>"` (which adds the page's `Log: [[<task name> Log]]` link line below `Tags:`). Never append a dated entry to the page's `# Progress` section — see [`log-files.md`](log-files.md).
 
 ## Worked example
 
