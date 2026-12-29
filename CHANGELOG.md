@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- fix: the dated-entry parser accepts the attribution forms real pages carry: an optional parenthetical attribution between the date/time and the separator (`- 2026-01-01 14:16 (manager 6da09b05): …`, `- 2026-01-01 (manager 6da09b05): …`), times without seconds (`THH:MMZ`), an optional zone word (`local`, `UTC`, `CET`, `manager`), fuzzy and approximate minutes (`22:0x`, `~23:00`), a `YYYY-MM-DD/DD` date range, and a `. ` separator. A bare space is still not a separator, so `- 2026-06-15 Renew domain` stays on the page. Before: 732 of 2,194 dated bullets on open topic and goal pages were not recognised, so `log move` left them on the page and exited 0.
+
 ## v0.10.0
 
 - feat: `LogMoveOperation.Execute` accepts page names to move only those pages; a requested name that matches no page in an enabled folder returns an error and moves nothing, and an explicitly named page moves whatever its status. Without page names only open pages move — a page whose status is `completed` or `aborted` is skipped and reported with reason `closed`.

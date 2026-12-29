@@ -85,7 +85,22 @@ var _ = Describe("Log entry format", func() {
 		Entry("zulu time", "- 2026-01-01T09:15:30Z — with zulu time"),
 		Entry("offset time", "- 2026-01-01T09:15+01:00 — with offset time"),
 		Entry("heading", "## 2026-01-01 09:15 — heading entry"),
+		Entry("attribution with time", "- 2026-01-01 14:16 (manager 6da09b05): with attribution"),
+		Entry("attribution without time", "- 2026-01-01 (manager 6da09b05): attribution only"),
+		Entry("attribution and em dash", "- 2026-01-01 13:20 local (goal manager `49b471f1`) — local"),
+		Entry("attribution with inner parens", "- 2026-01-01T14:16Z (goal manager, **SC7(a) ticked**). period separator"),
+		Entry("zulu time without seconds", "- 2026-01-01T09:15Z — zulu without seconds"),
+		Entry("offset time with attribution", "- 2026-01-01T09:15+01:00 (goal manager) — offset with attribution"),
+		Entry("zone word", "- 2026-01-01 09:15 UTC (worker) — zone word"),
+		Entry("fuzzy minute", "- 2026-01-01 22:0x — fuzzy minute"),
+		Entry("approximate time", "- 2026-01-01 ~23:00: approximate time"),
+		Entry("date range", "- 2026-01-01/02 — date range"),
 	)
+
+	It("does not treat a bare-space dated planning bullet as a log entry", func() {
+		Expect(ops.ParseLogEntries("- 2026-06-15 Renew domain")).To(BeEmpty())
+		Expect(ops.ParseLogEntries("## 2026-06-15 Sprint notes")).To(BeEmpty())
+	})
 
 	DescribeTable(
 		"FormatLogEntry renders a dated bullet",

@@ -29,12 +29,25 @@ type datedEntryRange struct {
 }
 
 // datedTimePattern matches the optional time that may follow an ISO date in a
-// dated entry: ` HH:MM`, ` HH:MM–HH:MM`, `THH:MM:SSZ` or `THH:MM+01:00`.
-const datedTimePattern = `(?: \d{2}:\d{2}(?:–\d{2}:\d{2})?|T\d{2}:\d{2}:\d{2}Z|T\d{2}:\d{2}[+-]\d{2}:\d{2})?`
+// dated entry: ` HH:MM`, ` HH:MM–HH:MM`, ` HH:MMZ`, `~HH:MM`, a fuzzy `HH:Mx`
+// minute, `THH:MM`, `THH:MM:SS`, `THH:MMZ` or `THH:MM+01:00`.
+const datedTimePattern = `(?: ?~?\d{2}:[0-9x]{2}(?:–\d{2}:[0-9x]{2})?Z?|T\d{2}:[0-9x]{2}(?::[0-9x]{2})?(?:Z|[+-]\d{2}:\d{2})?)?`
 
-// datedSuffixPattern matches the ISO date, optional time and `:` or ` — `
-// separator that identify a dated entry.
-const datedSuffixPattern = `\d{4}-\d{2}-\d{2}` + datedTimePattern + `(?::| — )`
+// datedZonePattern matches an optional time-zone word after the time.
+const datedZonePattern = `(?: local| UTC| CET| manager)?`
+
+// datedAttributionPattern matches an optional parenthetical attribution between
+// the date/time and the separator, e.g. `(manager 6da09b05)` or
+// `(goal manager, session `476751ff`)`. Its body may carry parentheses of its
+// own (`SC7(a)`), so the closing parenthesis is the one followed by the
+// separator.
+const datedAttributionPattern = `(?: \(.*?\))?`
+
+// datedSuffixPattern matches the ISO date (optionally a `YYYY-MM-DD/DD` range),
+// optional time, zone and attribution, and the `:`, ` — ` or `. ` separator that
+// identify a dated entry. A bare space is not a separator: `- 2026-06-15 Renew
+// domain` is an ordinary planning bullet, not a log entry.
+const datedSuffixPattern = `\d{4}-\d{2}-\d{2}(?:/\d{2})?` + datedTimePattern + datedZonePattern + datedAttributionPattern + `(?::| — |\. )`
 
 var (
 	// datedBulletRegex matches a dated top-level bullet entry.
