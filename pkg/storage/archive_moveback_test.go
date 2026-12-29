@@ -238,28 +238,45 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 			Expect(os.IsNotExist(statErr)).To(BeTrue())
 		})
 
-		It("Archive rolls back the live copy only when the archive copy is verified intact", func() {
-			root := GinkgoT().TempDir()
-			archivePath := filepath.Join(root, "Tasks", "archive", "2026", "12", "15", "Arch.md")
-			livePath := filepath.Join(root, "Tasks", "Arch.md")
-			writeArchiveMovebackFile(archivePath, "---\nstatus: completed\n---\n\nold\n")
-			task := domain.NewTask(
-				map[string]any{"status": "completed"},
-				domain.FileMetadata{Name: "Arch", FilePath: archivePath},
-				domain.Content(""),
-			)
-			remove := func(path string) error {
-				return &os.PathError{Op: "remove", Path: path, Err: fs.ErrPermission}
-			}
+		It(
+			"Archive rolls back the live copy only when the archive copy is verified intact",
+			func() {
+				root := GinkgoT().TempDir()
+				archivePath := filepath.Join(
+					root,
+					"Tasks",
+					"archive",
+					"2026",
+					"12",
+					"15",
+					"Arch.md",
+				)
+				livePath := filepath.Join(root, "Tasks", "Arch.md")
+				writeArchiveMovebackFile(archivePath, "---\nstatus: completed\n---\n\nold\n")
+				task := domain.NewTask(
+					map[string]any{"status": "completed"},
+					domain.FileMetadata{Name: "Arch", FilePath: archivePath},
+					domain.Content(""),
+				)
+				remove := func(path string) error {
+					return &os.PathError{Op: "remove", Path: path, Err: fs.ErrPermission}
+				}
 
-			err := WriteArchivedTaskBackForTest(ctx, task, livePath, []byte("new content"), remove)
-			Expect(err).NotTo(BeNil())
-			_, statErr := os.Stat(livePath)
-			Expect(os.IsNotExist(statErr)).To(BeTrue())
-			got, readErr := os.ReadFile(archivePath)
-			Expect(readErr).To(BeNil())
-			Expect(string(got)).To(Equal("---\nstatus: completed\n---\n\nold\n"))
-		})
+				err := WriteArchivedTaskBackForTest(
+					ctx,
+					task,
+					livePath,
+					[]byte("new content"),
+					remove,
+				)
+				Expect(err).NotTo(BeNil())
+				_, statErr := os.Stat(livePath)
+				Expect(os.IsNotExist(statErr)).To(BeTrue())
+				got, readErr := os.ReadFile(archivePath)
+				Expect(readErr).To(BeNil())
+				Expect(string(got)).To(Equal("---\nstatus: completed\n---\n\nold\n"))
+			},
+		)
 
 		It("Archive keeps the live copy when the archive copy cannot be verified", func() {
 			root := GinkgoT().TempDir()
@@ -287,59 +304,66 @@ var _ = Describe("TaskStorage Archive move-back on write", func() {
 	})
 
 	Context("Archive vault path containing the marker", func() {
-		It("Archive WriteTask keeps a live page and moves an archived page in such a vault", func() {
-			root := GinkgoT().TempDir()
-			markerVault := filepath.Join(root, "Tasks", "archive", "vault")
-			markerStore := NewTaskStorage(&Config{TasksDir: "Tasks"})
-			livePath := filepath.Join(markerVault, "Tasks", "Live.md")
-			archivedPath := filepath.Join(
-				markerVault, "Tasks", "archive", "2026", "12", "15", "Arch.md",
-			)
-			nestedPath := filepath.Join(markerVault, "Tasks", "sub", "Nested.md")
-			writeArchiveMovebackFile(
-				livePath,
-				"---\nstatus: next\ntask_identifier: id-live\n---\n\nlive body\n",
-			)
-			writeArchiveMovebackFile(
-				archivedPath,
-				"---\nstatus: completed\ntask_identifier: id-arch\n---\n\narchived body\n",
-			)
-			writeArchiveMovebackFile(
-				nestedPath,
-				"---\nstatus: next\ntask_identifier: id-nested\n---\n\nnested body\n",
-			)
+		It(
+			"Archive WriteTask keeps a live page and moves an archived page in such a vault",
+			func() {
+				root := GinkgoT().TempDir()
+				markerVault := filepath.Join(root, "Tasks", "archive", "vault")
+				markerStore := NewTaskStorage(&Config{TasksDir: "Tasks"})
+				livePath := filepath.Join(markerVault, "Tasks", "Live.md")
+				archivedPath := filepath.Join(
+					markerVault, "Tasks", "archive", "2026", "12", "15", "Arch.md",
+				)
+				nestedPath := filepath.Join(markerVault, "Tasks", "sub", "Nested.md")
+				writeArchiveMovebackFile(
+					livePath,
+					"---\nstatus: next\ntask_identifier: id-live\n---\n\nlive body\n",
+				)
+				writeArchiveMovebackFile(
+					archivedPath,
+					"---\nstatus: completed\ntask_identifier: id-arch\n---\n\narchived body\n",
+				)
+				writeArchiveMovebackFile(
+					nestedPath,
+					"---\nstatus: next\ntask_identifier: id-nested\n---\n\nnested body\n",
+				)
 
-			liveTask, err := markerStore.FindTaskByName(ctx, markerVault, "Live")
-			Expect(err).To(BeNil())
-			Expect(liveTask.FilePath).To(Equal(livePath))
-			Expect(liveTask.SetField(ctx, "status", "in_progress")).To(Succeed())
-			Expect(markerStore.WriteTask(ctx, markerVault, liveTask)).To(Succeed())
-			liveContent, err := os.ReadFile(livePath)
-			Expect(err).To(BeNil())
-			Expect(string(liveContent)).To(ContainSubstring("status: in_progress"))
-			Expect(archiveMovebackMatches(markerVault, "Live.md")).To(Equal([]string{livePath}))
+				liveTask, err := markerStore.FindTaskByName(ctx, markerVault, "Live")
+				Expect(err).To(BeNil())
+				Expect(liveTask.FilePath).To(Equal(livePath))
+				Expect(liveTask.SetField(ctx, "status", "in_progress")).To(Succeed())
+				Expect(markerStore.WriteTask(ctx, markerVault, liveTask)).To(Succeed())
+				liveContent, err := os.ReadFile(livePath)
+				Expect(err).To(BeNil())
+				Expect(string(liveContent)).To(ContainSubstring("status: in_progress"))
+				Expect(archiveMovebackMatches(markerVault, "Live.md")).To(Equal([]string{livePath}))
 
-			archivedTask, err := markerStore.FindTaskByName(ctx, markerVault, "Arch")
-			Expect(err).To(BeNil())
-			Expect(archivedTask.FilePath).To(Equal(archivedPath))
-			Expect(archivedTask.SetField(ctx, "status", "in_progress")).To(Succeed())
-			Expect(markerStore.WriteTask(ctx, markerVault, archivedTask)).To(Succeed())
-			Expect(archivedTask.FilePath).To(Equal(filepath.Join(markerVault, "Tasks", "Arch.md")))
-			Expect(archiveMovebackMatches(markerVault, "Arch.md")).To(Equal(
-				[]string{filepath.Join(markerVault, "Tasks", "Arch.md")},
-			))
+				archivedTask, err := markerStore.FindTaskByName(ctx, markerVault, "Arch")
+				Expect(err).To(BeNil())
+				Expect(archivedTask.FilePath).To(Equal(archivedPath))
+				Expect(archivedTask.SetField(ctx, "status", "in_progress")).To(Succeed())
+				Expect(markerStore.WriteTask(ctx, markerVault, archivedTask)).To(Succeed())
+				Expect(
+					archivedTask.FilePath,
+				).To(Equal(filepath.Join(markerVault, "Tasks", "Arch.md")))
+				Expect(archiveMovebackMatches(markerVault, "Arch.md")).To(Equal(
+					[]string{filepath.Join(markerVault, "Tasks", "Arch.md")},
+				))
 
-			nestedTask := domain.NewTask(
-				map[string]any{"status": "next", "task_identifier": "id-nested"},
-				domain.FileMetadata{Name: "Nested", FilePath: nestedPath},
-				domain.Content("---\nstatus: next\ntask_identifier: id-nested\n---\n\nnested body\n"),
-			)
-			Expect(markerStore.WriteTask(ctx, markerVault, nestedTask)).To(Succeed())
-			Expect(nestedTask.FilePath).To(Equal(nestedPath))
-			nestedContent, err := os.ReadFile(nestedPath)
-			Expect(err).To(BeNil())
-			Expect(string(nestedContent)).To(ContainSubstring("nested body"))
-		})
+				nestedTask := domain.NewTask(
+					map[string]any{"status": "next", "task_identifier": "id-nested"},
+					domain.FileMetadata{Name: "Nested", FilePath: nestedPath},
+					domain.Content(
+						"---\nstatus: next\ntask_identifier: id-nested\n---\n\nnested body\n",
+					),
+				)
+				Expect(markerStore.WriteTask(ctx, markerVault, nestedTask)).To(Succeed())
+				Expect(nestedTask.FilePath).To(Equal(nestedPath))
+				nestedContent, err := os.ReadFile(nestedPath)
+				Expect(err).To(BeNil())
+				Expect(string(nestedContent)).To(ContainSubstring("nested body"))
+			},
+		)
 	})
 
 	Context("Archive path derivation table", func() {

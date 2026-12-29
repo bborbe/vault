@@ -10,11 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	. "github.com/onsi/ginkgo/v2"
-	. "github.com/onsi/gomega"
-
 	libtime "github.com/bborbe/time"
 	libtimetest "github.com/bborbe/time/test"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 
 	"github.com/bborbe/vault/pkg/ops"
 )
@@ -106,7 +105,9 @@ var _ = Describe("Archive cleanup two runner race", func() {
 		clock := libtime.NewCurrentDateTime()
 		clock.SetNow(libtimetest.ParseDateTime(archiveRulesNow))
 
-		runner1 := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
+		runner1 := &recordingArchiveGitRunner{
+			inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime()),
+		}
 		runner1Op := ops.NewArchiveCleanupOperation(clock, runner1)
 		options1 := ops.ArchiveCleanupOptions{
 			VaultPath:         checkoutDir,
@@ -123,7 +124,9 @@ var _ = Describe("Archive cleanup two runner race", func() {
 
 		var runner1Result ops.ArchiveCleanupResult
 		var runner1Err error
-		runner2Rec := &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())}
+		runner2Rec := &recordingArchiveGitRunner{
+			inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime()),
+		}
 		runner2Trigger := &archiveTriggerPushRunner{
 			inner: runner2Rec,
 			trigger: func() {

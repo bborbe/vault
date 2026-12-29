@@ -404,7 +404,17 @@ var _ = Describe("ListOperation JSON output", func() {
 			enrichedTask.SetDueDate(&dueDate)
 			tasks := []*domain.Page{enrichedTask}
 			mockPageStorage.ListPagesReturns(tasks, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 		})
 
 		It("succeeds", func() {
@@ -458,7 +468,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				),
 			}
 			mockPageStorage.ListPagesReturns(tasks, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 		})
 
 		It("omits empty optional fields", func() {
@@ -493,7 +513,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{taskWithSession}, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].ClaudeSessionID).To(Equal("sess-abc123"))
@@ -528,7 +558,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{retiredTask}, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].ClaudeSessionID).To(BeEmpty())
@@ -590,7 +630,17 @@ var _ = Describe("ListOperation JSON output", func() {
 			datetimeTask.SetDueDate(&dueDate)
 			tasks := []*domain.Page{datetimeTask}
 			mockPageStorage.ListPagesReturns(tasks, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 		})
 
 		It("formats defer_date with time component as RFC3339", func() {
@@ -620,7 +670,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				),
 			}
 			mockPageStorage.ListPagesReturns(tasks, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 		})
 
 		It("includes non-empty modified_date in result", func() {
@@ -639,7 +699,17 @@ var _ = Describe("ListOperation JSON output", func() {
 			)
 			tasks := []*domain.Page{completedTask}
 			mockPageStorage.ListPagesReturns(tasks, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 		})
 
 		It("includes completed_date in result", func() {
@@ -659,7 +729,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				),
 			}
 			mockPageStorage.ListPagesReturns(tasks, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 		})
 
 		It("omits nil date fields from result", func() {
@@ -731,7 +811,17 @@ var _ = Describe("ListOperation JSON output", func() {
 			)
 			taskWithGoals.SetGoals([]string{"[[Goal A]]", "[[Goal B]]"})
 			mockPageStorage.ListPagesReturns([]*domain.Page{taskWithGoals}, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].Goals).To(Equal([]string{"[[Goal A]]", "[[Goal B]]"}))
@@ -744,7 +834,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{taskNoGoals}, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items[0].Goals).To(BeNil())
 		})
@@ -759,7 +859,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{taskEmptyGoals}, nil)
-			items, execErr = listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr = listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items[0].Goals).To(BeEmpty())
 		})
@@ -792,7 +902,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{taskWithFlag}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].Flag).To(BeTrue())
@@ -813,7 +933,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{taskWithProvenance}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].FlagSetBy).To(Equal("agent-x"))
@@ -831,7 +961,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{taskNoFlag}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].Flag).To(BeFalse())
@@ -853,7 +993,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{dependent}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].Blocked).NotTo(BeNil())
@@ -877,7 +1027,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{dependent, blocker}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			// showAll=true lists both pages; Dependent (todo) sorts before the
 			// completed blocker A, so items[0] is the dependent.
@@ -897,7 +1057,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{plain}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].BlockedBy).To(BeNil())
@@ -915,7 +1085,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{empty}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].BlockedBy).To(BeEmpty())
@@ -933,7 +1113,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{scalar}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].Blocked).To(BeNil())
@@ -983,7 +1173,17 @@ var _ = Describe("ListOperation JSON output", func() {
 				domain.Content(""),
 			)
 			mockPageStorage.ListPagesReturns([]*domain.Page{dependent}, nil)
-			items, execErr := listOp.Execute(ctx, "/vault", "my-vault", "Tasks", nil, true, "", "", false)
+			items, execErr := listOp.Execute(
+				ctx,
+				"/vault",
+				"my-vault",
+				"Tasks",
+				nil,
+				true,
+				"",
+				"",
+				false,
+			)
 			Expect(execErr).To(BeNil())
 			Expect(items).To(HaveLen(1))
 			Expect(items[0].Blocked).NotTo(BeNil())

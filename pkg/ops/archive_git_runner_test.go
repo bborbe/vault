@@ -10,10 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	libtime "github.com/bborbe/time"
 
 	"github.com/bborbe/vault/pkg/ops"
 )
@@ -69,13 +68,15 @@ var _ = Describe("ExecArchiveGitRunner", func() {
 	)
 
 	It("strips ambient GIT_* override variables from the environment", func() {
-		archiveInstallFakeGit(`for k in GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES; do
+		archiveInstallFakeGit(
+			`for k in GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES; do
   if [ -n "$(printenv "$k")" ]; then
     echo "leaked $k" >&2
     exit 9
   fi
 done
-exit 0`)
+exit 0`,
+		)
 		for _, key := range []string{
 			"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
 			"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",

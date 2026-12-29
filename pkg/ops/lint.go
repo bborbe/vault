@@ -97,7 +97,7 @@ var booleanFields = map[string]struct{}{
 type LintOperation interface {
 	Execute(
 		ctx context.Context,
-		pageType string,
+		pageType PageType,
 		vaultPath string,
 		tasksDir string,
 		goalsDir string,
@@ -105,7 +105,7 @@ type LintOperation interface {
 	) ([]LintIssue, error)
 	ExecuteFile(
 		ctx context.Context,
-		pageType string,
+		pageType PageType,
 		filePath string,
 		taskName string,
 		vaultName string,
@@ -149,18 +149,16 @@ const (
 // PageTypeGoal is the lint page type `vault-cli goal lint` passes. The
 // completed-goal start-date rule runs only for it; every other page type skips
 // the rule rather than guessing that a `completed` status means a goal.
-const PageTypeGoal = "goal"
-
-// invalidStatusMessage is the INVALID_STATUS description format.
-const invalidStatusMessage = "status is %q, expected one of: next, in_progress, backlog, completed, hold, aborted"
-
+//
 // PageTypeTask is the lint page type that carries the task-identifier invariants.
 // The two identifier checks (MISSING_TASK_IDENTIFIER, INVALID_TASK_IDENTIFIER) run
 // only when the caller passes this value. Any other page type — including an
 // unrecognised one — skips them. Identifier checks fail open on purpose: a caller
 // that forgets its page type gets no identifier checking rather than a false error
 // on every file it lints.
-const PageTypeTask = "task"
+
+// invalidStatusMessage is the INVALID_STATUS description format.
+const invalidStatusMessage = "status is %q, expected one of: next, in_progress, backlog, completed, hold, aborted"
 
 // LintIssue represents a single lint issue found in a file.
 type LintIssue struct {
@@ -182,7 +180,7 @@ type LintIssueJSON struct {
 // Execute scans all task files for lint issues and optionally fixes them.
 func (l *lintOperation) Execute(
 	ctx context.Context,
-	pageType string,
+	pageType PageType,
 	vaultPath string,
 	tasksDir string,
 	goalsDir string,
@@ -200,7 +198,7 @@ func (l *lintOperation) Execute(
 			return nil
 		}
 
-		fileIssues, err := l.lintFile(ctx, pageType, vaultPath, goalsDir, path, fix)
+		fileIssues, err := l.lintFile(ctx, string(pageType), vaultPath, goalsDir, path, fix)
 		if err != nil {
 			return errors.Wrap(ctx, err, fmt.Sprintf("lint file %s", path))
 		}
@@ -217,12 +215,12 @@ func (l *lintOperation) Execute(
 // ExecuteFile lints a single file and returns any lint issues found.
 func (l *lintOperation) ExecuteFile(
 	ctx context.Context,
-	pageType string,
+	pageType PageType,
 	filePath string,
 	taskName string,
 	vaultName string,
 ) ([]LintIssue, error) {
-	issues, err := l.lintFile(ctx, pageType, "", "", filePath, false)
+	issues, err := l.lintFile(ctx, string(pageType), "", "", filePath, false)
 	if err != nil {
 		return nil, errors.Wrap(ctx, err, fmt.Sprintf("lint file %s", filePath))
 	}
@@ -706,7 +704,7 @@ func (l *lintOperation) detectCompletedGoalMissingCreated(
 	pageType string,
 	frontmatterYAML string,
 ) (bool, string) {
-	if pageType != PageTypeGoal {
+	if pageType != string(PageTypeGoal) {
 		return false, ""
 	}
 	statusMatches := completedStatusRegex.FindStringSubmatch(frontmatterYAML)
@@ -877,7 +875,7 @@ func (l *lintOperation) expiredDeferDateIssues(
 	filePath string,
 	frontmatterYAML string,
 ) []LintIssue {
-	if pageType == PageTypeTask {
+	if pageType == string(PageTypeTask) {
 		if expired, desc := l.detectExpiredDeferDate(frontmatterYAML); expired {
 			return []LintIssue{{
 				FilePath:    filePath,
@@ -899,7 +897,7 @@ func (l *lintOperation) invalidAssigneeIssues(
 	filePath string,
 	frontmatterYAML string,
 ) []LintIssue {
-	if pageType != PageTypeTask {
+	if pageType != string(PageTypeTask) {
 		return nil
 	}
 	if invalid, desc := detectInvalidAssignee(frontmatterYAML); invalid {
@@ -964,7 +962,7 @@ func (l *lintOperation) approvedRecordInTodoInboxIssues(
 	filePath string,
 	frontmatterYAML string,
 ) []LintIssue {
-	if pageType != PageTypeTask {
+	if pageType != string(PageTypeTask) {
 		return nil
 	}
 
@@ -1089,7 +1087,7 @@ func (l *lintOperation) taskIdentifierIssues(
 	filePath string,
 	frontmatterYAML string,
 ) []LintIssue {
-	if pageType != PageTypeTask {
+	if pageType != string(PageTypeTask) {
 		return nil
 	}
 	issues := l.missingTaskIdentifierIssues(filePath, frontmatterYAML)

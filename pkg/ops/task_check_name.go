@@ -28,7 +28,12 @@ type TaskCheckNameResult struct {
 //
 //counterfeiter:generate -o ../../mocks/task-check-name-operation.go --fake-name TaskCheckNameOperation . TaskCheckNameOperation
 type TaskCheckNameOperation interface {
-	Execute(ctx context.Context, vaultPath string, tasksDir string, name string) (TaskCheckNameResult, error)
+	Execute(
+		ctx context.Context,
+		vaultPath string,
+		tasksDir string,
+		name string,
+	) (TaskCheckNameResult, error)
 }
 
 // NewTaskCheckNameOperation creates the check-name operation.
@@ -230,7 +235,9 @@ func findIdentifierInArchiveDir(
 // findTaskByIdentifier: a file whose bytes do not contain identifier cannot
 // carry it as its task_identifier, so it is skipped without parsing.
 func matchesTaskIdentifier(ctx context.Context, path, identifier string) bool {
-	content, err := os.ReadFile(path) //#nosec G122 G304 -- path comes from the vault's own tasks dir
+	content, err := os.ReadFile(
+		path,
+	) //#nosec G122 G304 -- path comes from the vault's own tasks dir
 	if err != nil || !bytes.Contains(content, []byte(identifier)) {
 		return false
 	}

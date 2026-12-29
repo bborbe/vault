@@ -14,11 +14,10 @@ import (
 	"strings"
 	"time"
 
-	. "github.com/onsi/ginkgo/v2"
-	. "github.com/onsi/gomega"
-
 	libtime "github.com/bborbe/time"
 	libtimetest "github.com/bborbe/time/test"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 
 	"github.com/bborbe/vault/pkg/ops"
 )
@@ -62,7 +61,9 @@ func newArchiveRulesFixture(ctx context.Context) *archiveRulesFixture {
 		checkoutDir: checkoutDir,
 		cacheRoot:   cacheRoot,
 		clock:       clock,
-		runner:      &recordingArchiveGitRunner{inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime())},
+		runner: &recordingArchiveGitRunner{
+			inner: ops.NewExecArchiveGitRunner(libtime.NewCurrentDateTime()),
+		},
 	}
 }
 
@@ -450,36 +451,54 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 	})
 
 	Context("Archive destination collision", func() {
-		It("Archive skips live page when the archive already holds a page of the same name", func() {
-			f := newArchiveRulesFixture(ctx)
-			archivedContent := "---\nstatus: completed\ncompleted_date: 2026-12-01\n---\n# done\n\nold archived body\n"
-			archiveWriteFile(
-				filepath.Join(f.checkoutDir, "25 Tasks", "archive", "2026", "12", "15", "done.md"),
-				archivedContent,
-			)
-			liveContent := f.writePage("done", "status: completed\ncompleted_date: 2026-12-15\n")
-			f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
-			f.push(ctx)
-			beforeHead := archiveRemoteHead(ctx, f.remoteDir)
+		It(
+			"Archive skips live page when the archive already holds a page of the same name",
+			func() {
+				f := newArchiveRulesFixture(ctx)
+				archivedContent := "---\nstatus: completed\ncompleted_date: 2026-12-01\n---\n# done\n\nold archived body\n"
+				archiveWriteFile(
+					filepath.Join(
+						f.checkoutDir,
+						"25 Tasks",
+						"archive",
+						"2026",
+						"12",
+						"15",
+						"done.md",
+					),
+					archivedContent,
+				)
+				liveContent := f.writePage(
+					"done",
+					"status: completed\ncompleted_date: 2026-12-15\n",
+				)
+				f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
+				f.push(ctx)
+				beforeHead := archiveRemoteHead(ctx, f.remoteDir)
 
-			result, err := f.operation().Execute(ctx, f.options())
-			Expect(err).To(BeNil())
-			Expect(result.Moved).To(Equal(0))
-			Expect(result.Pushes).To(Equal(0))
-			Expect(result.Skipped).To(HaveLen(1))
-			Expect(result.Skipped[0].Name).To(Equal("done"))
-			Expect(result.Skipped[0].Reason).To(ContainSubstring("already exists"))
+				result, err := f.operation().Execute(ctx, f.options())
+				Expect(err).To(BeNil())
+				Expect(result.Moved).To(Equal(0))
+				Expect(result.Pushes).To(Equal(0))
+				Expect(result.Skipped).To(HaveLen(1))
+				Expect(result.Skipped[0].Name).To(Equal("done"))
+				Expect(result.Skipped[0].Reason).To(ContainSubstring("already exists"))
 
-			Expect(archiveRemoteHead(ctx, f.remoteDir)).To(Equal(beforeHead))
-			paths := archiveRemotePaths(ctx, f.remoteDir)
-			Expect(paths).To(ContainElement("25 Tasks/done.md"))
-			liveBlob, ok := archiveRemoteBlob(ctx, f.remoteDir, "25 Tasks/done.md")
-			Expect(ok).To(BeTrue())
-			Expect(liveBlob).To(Equal(liveContent))
-			archivedBlob, ok := archiveRemoteBlob(ctx, f.remoteDir, "25 Tasks/archive/2026/12/15/done.md")
-			Expect(ok).To(BeTrue())
-			Expect(string(archivedBlob)).To(Equal(archivedContent))
-		})
+				Expect(archiveRemoteHead(ctx, f.remoteDir)).To(Equal(beforeHead))
+				paths := archiveRemotePaths(ctx, f.remoteDir)
+				Expect(paths).To(ContainElement("25 Tasks/done.md"))
+				liveBlob, ok := archiveRemoteBlob(ctx, f.remoteDir, "25 Tasks/done.md")
+				Expect(ok).To(BeTrue())
+				Expect(liveBlob).To(Equal(liveContent))
+				archivedBlob, ok := archiveRemoteBlob(
+					ctx,
+					f.remoteDir,
+					"25 Tasks/archive/2026/12/15/done.md",
+				)
+				Expect(ok).To(BeTrue())
+				Expect(string(archivedBlob)).To(Equal(archivedContent))
+			},
+		)
 
 		It("Archive skips live page when another archive folder holds the same name", func() {
 			f := newArchiveRulesFixture(ctx)
@@ -508,7 +527,11 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			liveBlob, ok := archiveRemoteBlob(ctx, f.remoteDir, "25 Tasks/done.md")
 			Expect(ok).To(BeTrue())
 			Expect(liveBlob).To(Equal(liveContent))
-			archivedBlob, ok := archiveRemoteBlob(ctx, f.remoteDir, "25 Tasks/archive/2026/11/01/done.md")
+			archivedBlob, ok := archiveRemoteBlob(
+				ctx,
+				f.remoteDir,
+				"25 Tasks/archive/2026/11/01/done.md",
+			)
 			Expect(ok).To(BeTrue())
 			Expect(string(archivedBlob)).To(Equal(archivedContent))
 		})
@@ -760,58 +783,61 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			expectArchiveMoved(ctx, f, "added-terminal", content, "2026/12/15")
 		})
 
-		It("Archive leaves a page live when a lock is taken after the snapshot and before the push", func() {
-			f := newArchiveRulesFixture(ctx)
-			name := "locked-late"
-			content := archivePageContent(
-				name,
-				"status: completed\ncompleted_date: 2026-12-15\n",
-			)
-			f.writeRawPage(name, content)
-			f.commit(ctx, "2026-12-20T10:00:00Z", "finished")
-			f.push(ctx)
+		It(
+			"Archive leaves a page live when a lock is taken after the snapshot and before the push",
+			func() {
+				f := newArchiveRulesFixture(ctx)
+				name := "locked-late"
+				content := archivePageContent(
+					name,
+					"status: completed\ncompleted_date: 2026-12-15\n",
+				)
+				f.writeRawPage(name, content)
+				f.commit(ctx, "2026-12-20T10:00:00Z", "finished")
+				f.push(ctx)
 
-			triggered := false
-			trigger := &archiveTriggerPushRunner{
-				inner: f.runner,
-				trigger: func() {
-					if triggered {
-						return
-					}
-					triggered = true
-					locked := archivePageContent(
-						name,
-						"status: completed\ncompleted_date: 2026-12-15\n"+
-							"lock_id: abc\nlock_valid_until: 2026-12-23T13:00:00Z\n",
-					)
-					archiveWriteFile(
-						filepath.Join(f.checkoutDir, "25 Tasks", name+".md"),
-						locked,
-					)
-					archiveRunGit(ctx, f.checkoutDir, "add", "-A")
-					archiveRunGitEnv(ctx, f.checkoutDir, []string{
-						"GIT_AUTHOR_DATE=2026-12-23T11:00:00Z",
-						"GIT_COMMITTER_DATE=2026-12-23T11:00:00Z",
-					}, "commit", "-m", "lock taken")
-					archiveRunGit(ctx, f.checkoutDir, "push", "origin", "main")
-				},
-			}
-			operation := ops.NewArchiveCleanupOperation(f.clock, trigger)
-			result, err := operation.Execute(ctx, f.options())
-			Expect(err).To(BeNil())
-			Expect(triggered).To(BeTrue())
-			Expect(result.Moved).To(Equal(0))
-			Expect(result.Pushes).To(Equal(0))
-			Expect(result.Skipped).To(HaveLen(1))
-			Expect(result.Skipped[0].Name).To(Equal(name))
-			Expect(result.Skipped[0].Reason).To(ContainSubstring("no longer eligible"))
+				triggered := false
+				trigger := &archiveTriggerPushRunner{
+					inner: f.runner,
+					trigger: func() {
+						if triggered {
+							return
+						}
+						triggered = true
+						locked := archivePageContent(
+							name,
+							"status: completed\ncompleted_date: 2026-12-15\n"+
+								"lock_id: abc\nlock_valid_until: 2026-12-23T13:00:00Z\n",
+						)
+						archiveWriteFile(
+							filepath.Join(f.checkoutDir, "25 Tasks", name+".md"),
+							locked,
+						)
+						archiveRunGit(ctx, f.checkoutDir, "add", "-A")
+						archiveRunGitEnv(ctx, f.checkoutDir, []string{
+							"GIT_AUTHOR_DATE=2026-12-23T11:00:00Z",
+							"GIT_COMMITTER_DATE=2026-12-23T11:00:00Z",
+						}, "commit", "-m", "lock taken")
+						archiveRunGit(ctx, f.checkoutDir, "push", "origin", "main")
+					},
+				}
+				operation := ops.NewArchiveCleanupOperation(f.clock, trigger)
+				result, err := operation.Execute(ctx, f.options())
+				Expect(err).To(BeNil())
+				Expect(triggered).To(BeTrue())
+				Expect(result.Moved).To(Equal(0))
+				Expect(result.Pushes).To(Equal(0))
+				Expect(result.Skipped).To(HaveLen(1))
+				Expect(result.Skipped[0].Name).To(Equal(name))
+				Expect(result.Skipped[0].Reason).To(ContainSubstring("no longer eligible"))
 
-			paths := archiveRemotePaths(ctx, f.remoteDir)
-			Expect(paths).To(ContainElement("25 Tasks/" + name + ".md"))
-			blob, ok := archiveRemoteBlob(ctx, f.remoteDir, "25 Tasks/"+name+".md")
-			Expect(ok).To(BeTrue())
-			Expect(string(blob)).To(ContainSubstring("lock_id: abc"))
-		})
+				paths := archiveRemotePaths(ctx, f.remoteDir)
+				Expect(paths).To(ContainElement("25 Tasks/" + name + ".md"))
+				blob, ok := archiveRemoteBlob(ctx, f.remoteDir, "25 Tasks/"+name+".md")
+				Expect(ok).To(BeTrue())
+				Expect(string(blob)).To(ContainSubstring("lock_id: abc"))
+			},
+		)
 
 		It("Archive moves 1000 fallback pages in one history pass", func() {
 			f := newArchiveRulesFixture(ctx)

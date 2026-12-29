@@ -62,17 +62,20 @@ var _ = Describe("ListOperation Archive listing", func() {
 	})
 
 	Context("Archive listing with archived=true", func() {
-		It("Archive listing calls ListArchivedPages and includes the completed archived page", func() {
-			items, err := ops.NewListOperation(pageStorage).Execute(
-				ctx, vaultPath, "vault", "Tasks", nil, false, "", "", true,
-			)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(pageStorage.ListArchivedPagesCallCount()).To(Equal(1))
-			Expect(pageStorage.ListPagesCallCount()).To(Equal(0))
-			Expect(items).To(HaveLen(1))
-			Expect(items[0].Name).To(Equal("Name"))
-			Expect(items[0].Status).To(Equal("completed"))
-			Expect(items[0].ArchivePath).To(Equal("Tasks/archive/2026/12/15/Name.md"))
-		})
+		It(
+			"Archive listing calls ListArchivedPages and includes the completed archived page",
+			func() {
+				items, err := ops.NewListOperation(pageStorage).Execute(
+					ctx, vaultPath, "vault", "Tasks", nil, false, "", "", true,
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(pageStorage.ListArchivedPagesCallCount()).To(Equal(1))
+				Expect(pageStorage.ListPagesCallCount()).To(Equal(0))
+				Expect(items).To(HaveLen(1))
+				Expect(items[0].Name).To(Equal("Name"))
+				Expect(items[0].Status).To(Equal("completed"))
+				Expect(items[0].ArchivePath).To(Equal("Tasks/archive/2026/12/15/Name.md"))
+			},
+		)
 	})
 })
