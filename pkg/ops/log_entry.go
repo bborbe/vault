@@ -110,6 +110,56 @@ func findDatedEntries(lines []string) []datedEntryRange {
 	return entries
 }
 
+// progressBulletRegex matches any top-level bullet whose line starts with an
+// ISO date. Inside the `# Progress` section every dated line is an entry, so
+// the separator rules are not applied there: `- 2026-10-18 Necessity: …`,
+// `- 2026-12-06, …`, `- 2026-12-14 14:1x, …` and `- 2026-11-22 00:15+01:00 — …`
+// all count. Outside the section the strict datedEntryKindOf applies, because
+// `- 2026-06-15 Renew domain` is a plan there.
+var progressBulletRegex = regexp.MustCompile(`^- \d{4}-\d{2}-\d{2}`)
+
+// progressHeadingRegex matches a level-2 heading whose text starts with an ISO
+// date: `## 2026-10-19`, `## 2026-11-27 13:10`, `## 2026-09-23 CEST — …`.
+var progressHeadingRegex = regexp.MustCompile(`^## \d{4}-\d{2}-\d{2}`)
+
+// progressEntryKindOf classifies a line of the `# Progress` section: any dated
+// bullet or dated level-2 heading, without the separator rules.
+func progressEntryKindOf(line string) datedEntryKind {
+	trimmed := strings.TrimSuffix(line, "\r")
+	switch {
+	case progressHeadingRegex.MatchString(trimmed):
+		return datedEntryHeading
+	case progressBulletRegex.MatchString(trimmed):
+		return datedEntryBullet
+	default:
+		return datedEntryNone
+	}
+}
+
+// findProgressDatedEntries returns the line range of every dated entry of a
+// `# Progress` section, in file order: the same extents as findDatedEntries,
+// but a dated line needs no separator — see progressEntryKindOf.
+func findProgressDatedEntries(lines []string) []datedEntryRange {
+	entries := make([]datedEntryRange, 0)
+	for i := 0; i < len(lines); {
+		kind := progressEntryKindOf(lines[i])
+		if kind == datedEntryNone {
+			i++
+			continue
+		}
+		end := len(lines)
+		for j := i + 1; j < len(lines); j++ {
+			if datedEntryEnds(kind, lines[j]) {
+				end = j
+				break
+			}
+		}
+		entries = append(entries, datedEntryRange{Start: i, End: end})
+		i = end
+	}
+	return entries
+}
+
 // ParseLogEntries returns every dated entry in content as its lines joined with
 // `\n`, unchanged, in file order. A content with no dated entry returns an empty
 // (non-nil) slice.

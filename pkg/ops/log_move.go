@@ -309,15 +309,16 @@ func isIndentedLine(line string) bool {
 }
 
 // findMoveEntries returns the body-line ranges of the dated entries to move:
-// every dated entry inside the # Progress section, plus every stray dated
+// every dated line inside the # Progress section (any bullet or level-2 heading
+// starting with an ISO date — findProgressDatedEntries), plus every stray dated
 // bullet in the sections after it. In the sections after # Progress an entry
 // is the dated bullet line plus the lines that follow it while they are blank
 // or indented; it ends at the first non-blank line at column 0, whatever that
 // line is (a link, a label, a paragraph or a heading — all stay on the page).
 // Blank lines at the end belong to the page, not to the entry. Sections before
-// # Progress are not read, and the # Progress rule is unchanged.
+// # Progress are not read, and the stray-bullet rule there stays strict.
 func findMoveEntries(bodyLines []string, startLine, endLine int) []datedEntryRange {
-	sectionRanges := findDatedEntries(bodyLines[startLine+1 : endLine])
+	sectionRanges := findProgressDatedEntries(bodyLines[startLine+1 : endLine])
 	ranges := make([]datedEntryRange, 0, len(sectionRanges))
 	for _, r := range sectionRanges {
 		ranges = append(ranges, datedEntryRange{

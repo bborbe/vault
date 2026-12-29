@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- fix: `log move` moves every dated line inside a `# Progress` section — any top-level bullet or level-2 heading starting with an ISO date, without the separator rules (`- 2026-11-22 00:15+01:00 — …`, `- 2026-12-23T11:40+01:00 (…`, `- 2026-12-06, …`, `- 2026-12-14 14:1x, …`, `- 2026-10-18 Necessity: …`, `## 2026-10-19`, `## 2026-11-27 13:10`, `## 2026-09-23 CEST — …`). Outside `# Progress` the stray-bullet rule stays strict.
+
 ## v0.10.2
 
 - fix: `log move` finds two more dated-entry forms real pages carry: a stray top-level dated bullet in any section after `# Progress` — the entry is the dated bullet line plus the lines that follow while they are blank or indented; it ends at the first non-blank line at column 0 (a link, a label, a paragraph or a heading, which all stay on the page) — and bold text directly after the date or time (`- 2026-11-29 **…**`). A page with no `# Progress` section and sections before `# Progress` are still left alone. Before: 23 dated entries on five open pages stayed behind.
