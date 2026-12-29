@@ -480,7 +480,7 @@ var _ = Describe("Closure gate: goal closes on its own criteria", func() {
 		op = ops.NewGoalCompleteOperation(
 			storage.NewGoalStorage(config),
 			currentDateTime,
-			ops.NewTopicCompleteOperation(storage.NewTopicStorage(config)),
+			ops.NewTopicCompleteOperation(storage.NewTopicStorage(config), currentDateTime),
 			storage.NewTopicStorage(config),
 		)
 	})

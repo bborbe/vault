@@ -102,6 +102,19 @@ var _ = Describe("TopicFrontmatter", func() {
 		})
 	})
 
+	Describe("SetCompleted", func() {
+		It("stores a bare date and deletes the key on nil", func() {
+			fm := domain.NewTopicFrontmatter(map[string]any{})
+			date := libtime.ToDate(time.Date(2026, 3, 3, 12, 0, 0, 0, time.UTC))
+
+			fm.SetCompleted(date.Ptr())
+			Expect(fm.GetField("completed")).To(Equal("2026-03-03"))
+
+			fm.SetCompleted(nil)
+			Expect(fm.Keys()).NotTo(ContainElement("completed"))
+		})
+	})
+
 	Describe("SetField phase", func() {
 		DescribeTable("accepts each canonical topic phase value",
 			func(value string) {
