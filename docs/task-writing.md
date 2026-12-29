@@ -11,7 +11,7 @@ A task is an operational work item that takes 1-7 days, contributes to a parent 
 - **Use for**: operational work, 1-7 days, binary done/not-done
 - **Create**: `/vault-cli:create-task "<title>"`
 - **Audit**: `/vault-cli:audit-task "<title>"`
-- **Sections**: Summary → Impact → Success Criteria → [DoD] → **Out of Scope** → Tasks → Progress
+- **Sections**: Summary → Impact → Success Criteria → [DoD] → **Out of Scope** → Tasks (the dated log lives in the task's log file, not on the page)
 - **Forcing functions**: parent goal linked when one exists; Out-of-Scope enumerated; criteria binary
 
 ## Goal
@@ -259,14 +259,14 @@ Link: https://comfy.example.internal/gallery/run-7
 3. Is the style strong enough at weight 0.8, or does it need another run?
 4. Publish this run, or train again?
 
-Artifact: answers recorded under `# Open Questions` in this task; rejected image numbers listed in `# Progress`.
+Artifact: answers recorded under `# Open Questions` in this task; rejected image numbers listed in the task's log file.
 
 # Success Criteria
 - [ ] All four questions are answered in `# Open Questions`
-- [ ] The publish-or-retrain decision is recorded in `# Progress`
+- [ ] The publish-or-retrain decision is recorded in the task's log file
 ```
 
-On the agent side, the split leaves three marks: the review task in the agent task's `blocked_by` (see [Dependencies](#dependencies-blocked_by)), a one-line pointer in its `# Tasks` where the inline step was, and a dated `# Progress` entry naming both tasks.
+On the agent side, the split leaves three marks: the review task in the agent task's `blocked_by` (see [Dependencies](#dependencies-blocked_by)), a one-line pointer in its `# Tasks` where the inline step was, and one entry in the agent task's log file naming both tasks — written with `vault-cli log append "<task>" --vault "<vault>" --text "split: <review task> — <why>"`, never into the page's `# Progress` section.
 
 ### Required sections
 
@@ -281,7 +281,7 @@ In this order — a convention, not an enforced one:
 5. `# Definition of Done` — required for shipping-class tasks and any task whose SC items are aspirational ("Code is clean", "Performance improved") — *how we verify we're done* (closure). See [Definition of Done](#definition-of-done). When every SC item already encodes its own verification command (e.g. `kubectl get … -o jsonpath=…`) AND the task is not shipping-class, the SC line IS the DoD line and a separate per-criterion DoD section is redundant.
 6. `# Out of Scope` — recommended; explicit deferrals (parallels `# Non-goals` on goals)
 7. `# Tasks` — actionable subtask checkboxes (work-tracking; not parent-goal links). **Granularity rule:** session-sized work blocks, not CLI steps. Aim for 3-6 items. Collapse "write spec / audit / approve / generate prompts / precommit / open PR / merge" into one "ship the change through the pipeline" block. Each subtask should represent a meaningful unit a human can pick up, work on, and report back about — not a single command.
-8. `# Progress` — log of work done, dated entries
+8. **No `# Progress` section on the page** — the log of work done lives in the task's log file, `logs/tasks/<task name> Log.md`. A dated entry is written with `vault-cli log append "<task>" --vault "<vault>" --text "<what happened>"`, which also adds the page's `Log: [[<task name> Log]]` link line below `Tags:` when missing. Never append a dated entry to the page's `# Progress` section: the page holds its plan and current state only, and the log holds the history. See [`log-files.md`](log-files.md).
 9. `# Open Questions` — optional/recommended; questions the task is waiting on an answer to. A task may legitimately lack the section, so readers must tolerate its absence. Answers are recorded in place, keeping each question and its answer on one line: `- <question> → **<answer>**`. `vault-cli task answer "<task>" --answer <index>=<text>` writes that form and replaces a previous answer rather than appending a second one; `vault-cli task show --output json` exposes the questions as the `open_questions` array.
 
    The heading is matched **exactly and case-sensitively** — `Open Questions` at any level. `Open questions`, `Open Questions:`, or a heading with a trailing tag is not recognised, and the section then reads as absent: an empty `open_questions` list and no error, so a typo fails silently rather than loudly. Write it exactly.

@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- docs: the task writing guide, task format and worked example put the dated log of work done in the task's log file (`logs/tasks/<task name> Log.md`) written with `vault-cli log append`; the task page carries no `# Progress` section and keeps the `Log:` link line that command adds.
 - fix: the dated-entry parser accepts the attribution forms real pages carry: an optional parenthetical attribution between the date/time and the separator (`- 2026-01-01 14:16 (manager 6da09b05): …`, `- 2026-01-01 (manager 6da09b05): …`), times without seconds (`THH:MMZ`), an optional zone word (`local`, `UTC`, `CET`, `manager`), fuzzy and approximate minutes (`22:0x`, `~23:00`), a `YYYY-MM-DD/DD` date range, and a `. ` separator. A bare space is still not a separator, so `- 2026-06-15 Renew domain` stays on the page. Before: 732 of 2,194 dated bullets on open topic and goal pages were not recognised, so `log move` left them on the page and exited 0.
 
 ## v0.10.0
