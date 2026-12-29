@@ -123,7 +123,17 @@ var _ = Describe("Log move", func() {
 			"- 2026-01-04 09:15–10:45 — range text",
 			"- 2026-01-05T09:15:30Z — zulu text",
 			"- 2026-01-06T09:15+01:00 — offset text",
+			// Every dated line inside # Progress is an entry, without the
+			// separator rules the strict parser applies outside the section.
+			"- 2026-01-08 09:15+01:00 — space time with offset",
+			"- 2026-01-09T09:15+01:00 (parked, nothing ticked)",
+			"- 2026-01-10, comma text",
+			"- 2026-01-11 14:1x, fuzzy minute text",
+			"- 2026-01-12 bare space text",
 			"## 2026-01-07 09:15 — heading text",
+			"## 2026-01-13",
+			"## 2026-01-14 13:10",
+			"## 2026-01-15 CEST — zone heading",
 		}
 		pageName := "Forms"
 		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
@@ -375,7 +385,7 @@ var _ = Describe("Log move", func() {
 		Expect(os.IsNotExist(statErr)).To(BeTrue())
 	})
 
-	It("leaves an ordinary dated planning bullet with a bare space on the page", func() {
+	It("moves a bare-space dated bullet inside # Progress", func() {
 		pageName := "Bare Space"
 		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
 			"# Progress\n\n- 2026-06-15 Renew domain\n- 2026-06-15 Sprint notes\n"
@@ -383,10 +393,26 @@ var _ = Describe("Log move", func() {
 
 		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
 		Expect(err).To(BeNil())
-		Expect(result.Moved).To(BeEmpty())
-		Expect(logReadFile(taskPagePath(vault, pageName))).To(Equal(pageContent))
-		_, statErr := os.Stat(taskLogPath(vaultPath, pageName))
-		Expect(os.IsNotExist(statErr)).To(BeTrue())
+		Expect(result.Moved).To(HaveLen(2))
+		logContent := logReadFile(taskLogPath(vaultPath, pageName))
+		Expect(logContent).To(ContainSubstring("- 2026-06-15 Renew domain"))
+		Expect(logContent).To(ContainSubstring("- 2026-06-15 Sprint notes"))
+	})
+
+	It("leaves an ordinary dated planning bullet with a bare space outside # Progress on the page", func() {
+		pageName := "Bare Space Plan"
+		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Tasks\n\n- 2026-06-15 Renew domain\n\n" +
+			"# Progress\n\n- 2026-06-15 — an entry\n"
+		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(HaveLen(1))
+		updatedPage := logReadFile(taskPagePath(vault, pageName))
+		Expect(updatedPage).To(ContainSubstring("- 2026-06-15 Renew domain"))
+		Expect(updatedPage).NotTo(ContainSubstring("- 2026-06-15 — an entry"))
+		Expect(logReadFile(taskLogPath(vaultPath, pageName))).To(ContainSubstring("- 2026-06-15 — an entry"))
 	})
 
 	It("leaves the page byte-identical when there is no # Progress section", func() {
