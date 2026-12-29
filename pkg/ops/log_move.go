@@ -14,6 +14,7 @@ import (
 	"github.com/bborbe/errors"
 
 	"github.com/bborbe/vault/pkg/config"
+	"github.com/bborbe/vault/pkg/domain"
 	"github.com/bborbe/vault/pkg/storage"
 )
 
@@ -225,9 +226,7 @@ func (o *logMoveOperation) movePage(
 		appendLogMoveSkip(result, pageName, "parse: "+err.Error())
 		return nil
 	}
-	if skipClosed && isTerminalStatus(
-		strings.ToLower(strings.TrimSpace(stringField(fields, "status"))),
-	) {
+	if skipClosed && pageStatusClosed(stringField(fields, "status")) {
 		appendLogMoveSkip(result, pageName, "closed")
 		return nil
 	}
@@ -373,6 +372,16 @@ func removeLineRanges(
 	}
 	result = append(result, content[cursor:]...)
 	return result
+}
+
+// pageStatusClosed reports whether a page status is terminal: completed or
+// aborted, honouring the legacy `done` alias through NormalizeTaskStatus.
+func pageStatusClosed(raw string) bool {
+	status, ok := domain.NormalizeTaskStatus(strings.ToLower(strings.TrimSpace(raw)))
+	if !ok {
+		return false
+	}
+	return status == domain.TaskStatusCompleted || status == domain.TaskStatusAborted
 }
 
 // logMovePayload renders entries unchanged, each followed by a newline.

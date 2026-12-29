@@ -506,6 +506,18 @@ var _ = Describe("Log move", func() {
 		Expect(logReadFile(taskPagePath(vault, "Aborted"))).To(Equal(abortedContent))
 	})
 
+	It("treats the legacy done status as closed", func() {
+		doneContent := "---\nstatus: done\npage_type: task\n---\nTags: [[Task]]\n\n" +
+			"# Progress\n\n- 2026-01-04 — done entry\n"
+		Expect(logWriteFile(taskPagePath(vault, "Done"), doneContent)).To(Succeed())
+
+		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(BeEmpty())
+		Expect(result.Skipped).To(ContainElement(ops.LogMoveSkipped{Name: "Done", Reason: "closed"}))
+		Expect(logReadFile(taskPagePath(vault, "Done"))).To(Equal(doneContent))
+	})
+
 	It("moves a closed page named explicitly by page filter", func() {
 		completedContent := "---\nstatus: completed\npage_type: task\n---\nTags: [[Task]]\n\n" +
 			"# Progress\n\n- 2026-01-02 — completed entry\n"
