@@ -228,25 +228,35 @@ func (o *archiveCleanupOperation) Execute(
 
 	now := o.currentDateTime.Now().Time()
 	started := now
+	phaseStarted := now
+	logArchivePhase := func(phase string) {
+		phaseNow := o.currentDateTime.Now().Time()
+		slog.Info("archive phase", "phase", phase, "duration", phaseNow.Sub(phaseStarted))
+		phaseStarted = phaseNow
+	}
 
 	branch, cloneDir, err := o.archivePrepareCache(ctx, options)
 	if err != nil {
 		return ArchiveCleanupResult{}, err
 	}
+	logArchivePhase("prepare")
 	head, err := o.fetchBranch(ctx, cloneDir, branch)
 	if err != nil {
 		return ArchiveCleanupResult{}, errors.Wrapf(ctx, err, "fetch origin %s", branch)
 	}
+	logArchivePhase("fetch")
 	snapshot, err := o.readSnapshot(ctx, cloneDir, head, options.TasksDir, options.GoalsDir)
 	if err != nil {
 		return ArchiveCleanupResult{}, err
 	}
+	logArchivePhase("snapshot")
 	eligible, kept, skipped, err := o.evaluateEligible(
 		ctx, cloneDir, snapshot, nil, options, now,
 	)
 	if err != nil {
 		return ArchiveCleanupResult{}, err
 	}
+	logArchivePhase("evaluate")
 	if len(eligible) > options.MaxPagesPerRun {
 		eligible = eligible[:options.MaxPagesPerRun]
 	}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
@@ -68,10 +69,13 @@ func archiveInstallRejectFirstPushHook(ctx context.Context, tempDir, remoteDir s
 }
 
 // archiveGitLogCalls returns the recorded git log invocations in call order.
+// archiveGitLogCalls returns the raw history walk calls (git log --raw), not
+// the short window walk (git log --since --name-only).
 func archiveGitLogCalls(calls []archiveGitCall) [][]string {
 	logs := make([][]string, 0)
 	for _, call := range calls {
-		if len(call.args) > 0 && call.args[0] == "log" {
+		if len(call.args) > 1 && call.args[0] == "log" &&
+			!strings.HasPrefix(call.args[1], "--since=") {
 			logs = append(logs, call.args)
 		}
 	}
@@ -219,7 +223,7 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 				}
 				triggered = true
 				changedContent = f.writePage("changed", "status: completed\nnote: edited\n")
-				f.commit(ctx, "2026-12-23T11:00:00Z", "edit changed")
+				f.commit(ctx, "2026-12-16T11:00:00Z", "edit changed")
 				f.push(ctx)
 			},
 		}

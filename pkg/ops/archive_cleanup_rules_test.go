@@ -738,37 +738,37 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 		It("Archive uses the status-setting commit date when a later edit exists", func() {
 			f := newArchiveRulesFixture(ctx)
 			f.writePage("fallback", "status: in_progress\n")
-			f.commit(ctx, "2026-12-10T10:00:00Z", "started")
+			f.commit(ctx, "2026-12-01T10:00:00Z", "started")
 			f.writePage("fallback", "status: completed\n")
-			f.commit(ctx, "2026-12-15T10:00:00Z", "completed")
+			f.commit(ctx, "2026-12-05T10:00:00Z", "completed")
 			finalContent := f.writePage(
 				"fallback",
 				"status: completed\nnote: edited\n",
 			)
-			f.commit(ctx, "2026-12-21T10:00:00Z", "edited")
+			f.commit(ctx, "2026-12-10T10:00:00Z", "edited")
 			f.push(ctx)
 
 			result, err := f.operation().Execute(ctx, f.options())
 			Expect(err).To(BeNil())
 			Expect(result.Moved).To(Equal(1))
-			expectArchiveMoved(ctx, f, "fallback", finalContent, "2026/12/15")
+			expectArchiveMoved(ctx, f, "fallback", finalContent, "2026/12/05")
 		})
 
 		It("Archive uses the status-setting commit date for a non-ASCII filename", func() {
 			f := newArchiveRulesFixture(ctx)
 			name := "Prüfe äöü \"quoted\" 🚀"
 			f.writePage(name, "status: in_progress\n")
-			f.commit(ctx, "2026-12-10T10:00:00Z", "started")
+			f.commit(ctx, "2026-12-01T10:00:00Z", "started")
 			f.writePage(name, "status: completed\n")
-			f.commit(ctx, "2026-12-15T10:00:00Z", "completed")
+			f.commit(ctx, "2026-12-05T10:00:00Z", "completed")
 			finalContent := f.writePage(name, "status: completed\nnote: edited\n")
-			f.commit(ctx, "2026-12-21T10:00:00Z", "edited")
+			f.commit(ctx, "2026-12-10T10:00:00Z", "edited")
 			f.push(ctx)
 
 			result, err := f.operation().Execute(ctx, f.options())
 			Expect(err).To(BeNil())
 			Expect(result.Moved).To(Equal(1))
-			expectArchiveMoved(ctx, f, name, finalContent, "2026/12/15")
+			expectArchiveMoved(ctx, f, name, finalContent, "2026/12/05")
 		})
 
 		It("Archive uses the newest commit date when added already terminal", func() {
@@ -839,7 +839,7 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			},
 		)
 
-		It("Archive moves 1000 fallback pages in one history pass", func() {
+		It("Archive moves 1000 fallback pages in one window walk plus chunks", func() {
 			f := newArchiveRulesFixture(ctx)
 			const pageCount = 1000
 			openContent := archivePageContent("bulk", "status: in_progress\n")
@@ -862,21 +862,27 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			Expect(result.Moved).To(Equal(pageCount))
 			Expect(result.Pushes).To(BeNumerically("<=", 5))
 
-			logCalls := 0
+			sinceCalls := 0
+			rawCalls := 0
 			catFileAfterLog := 0
 			seenLog := false
 			for _, call := range f.runner.calls {
 				if len(call.args) > 0 && call.args[0] == "log" {
-					logCalls++
 					seenLog = true
+					if strings.HasPrefix(call.args[1], "--since=") {
+						sinceCalls++
+					} else {
+						rawCalls++
+					}
 				}
 				if seenLog && len(call.args) >= 2 &&
 					call.args[0] == "cat-file" && call.args[1] == "--batch" {
 					catFileAfterLog++
 				}
 			}
-			Expect(logCalls).To(Equal(1))
-			Expect(catFileAfterLog).To(Equal(1))
+			Expect(sinceCalls).To(Equal(1))
+			Expect(rawCalls).To(Equal(pageCount / 20))
+			Expect(catFileAfterLog).To(Equal(pageCount / 20))
 
 			paths := archiveRemotePaths(ctx, f.remoteDir)
 			archived := 0

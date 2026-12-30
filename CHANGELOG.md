@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- fix: archive cleanup settles age eligibility for pages without `completed_date` with one short window walk (`git log --since=<after_days> --name-only` over the tasks directory) instead of walking the whole history: a page touched inside the window waits, a page not touched since the window start is old enough, and the exact finish date is resolved from history only for the pages this run selects, in batches of at most 20 literal pathspecs. A page edited after it finished therefore waits until its edit leaves the window. Adds one `archive phase` log line with the duration of each phase (`prepare`, `fetch`, `snapshot`, `evaluate`).
+
 ## v0.10.4
 
 - fix: `log move` moves every dated line inside a `# Progress` section — any top-level bullet or level-2 heading starting with an ISO date, without the separator rules (`- 2026-11-22 00:15+01:00 — …`, `- 2026-12-23T11:40+01:00 (…`, `- 2026-12-06, …`, `- 2026-12-14 14:1x, …`, `- 2026-10-18 Necessity: …`, `## 2026-10-19`, `## 2026-11-27 13:10`, `## 2026-09-23 CEST — …`). Outside `# Progress` the stray-bullet rule stays strict.
