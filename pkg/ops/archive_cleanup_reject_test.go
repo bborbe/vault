@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
@@ -69,13 +68,10 @@ func archiveInstallRejectFirstPushHook(ctx context.Context, tempDir, remoteDir s
 }
 
 // archiveGitLogCalls returns the recorded git log invocations in call order.
-// archiveGitLogCalls returns the raw history walk calls (git log --raw), not
-// the short window walk (git log --since --name-only).
 func archiveGitLogCalls(calls []archiveGitCall) [][]string {
 	logs := make([][]string, 0)
 	for _, call := range calls {
-		if len(call.args) > 1 && call.args[0] == "log" &&
-			!strings.HasPrefix(call.args[1], "--since=") {
+		if len(call.args) > 0 && call.args[0] == "log" {
 			logs = append(logs, call.args)
 		}
 	}

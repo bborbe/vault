@@ -862,25 +862,31 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			Expect(result.Moved).To(Equal(pageCount))
 			Expect(result.Pushes).To(BeNumerically("<=", 5))
 
-			sinceCalls := 0
+			revListCalls := 0
+			diffCalls := 0
 			rawCalls := 0
 			catFileAfterLog := 0
 			seenLog := false
 			for _, call := range f.runner.calls {
-				if len(call.args) > 0 && call.args[0] == "log" {
+				if len(call.args) == 0 {
+					continue
+				}
+				switch call.args[0] {
+				case "rev-list":
+					revListCalls++
+				case "diff":
+					diffCalls++
+				case "log":
+					rawCalls++
 					seenLog = true
-					if strings.HasPrefix(call.args[1], "--since=") {
-						sinceCalls++
-					} else {
-						rawCalls++
+				case "cat-file":
+					if seenLog && len(call.args) >= 2 && call.args[1] == "--batch" {
+						catFileAfterLog++
 					}
 				}
-				if seenLog && len(call.args) >= 2 &&
-					call.args[0] == "cat-file" && call.args[1] == "--batch" {
-					catFileAfterLog++
-				}
 			}
-			Expect(sinceCalls).To(Equal(1))
+			Expect(revListCalls).To(Equal(1))
+			Expect(diffCalls).To(Equal(1))
 			Expect(rawCalls).To(Equal(pageCount / 20))
 			Expect(catFileAfterLog).To(Equal(pageCount / 20))
 
