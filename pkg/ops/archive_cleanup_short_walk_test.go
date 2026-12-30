@@ -80,6 +80,22 @@ var _ = Describe("Archive short history walk", func() {
 		expectArchiveNotMoved(ctx, f, "young", content)
 	})
 
+	It("Archive keeps a fallback page whose status was set again inside the window", func() {
+		f := newArchiveRulesFixture(ctx)
+		content := f.writePage("reopened", "status: completed\n")
+		f.commit(ctx, "2026-12-01T10:00:00Z", "completed")
+		f.writePage("reopened", "status: in_progress\n")
+		f.commit(ctx, "2026-12-20T10:00:00Z", "reopened")
+		f.writeRawPage("reopened", string(content))
+		f.commit(ctx, "2026-12-21T10:00:00Z", "completed again")
+		f.push(ctx)
+
+		result, err := f.operation().Execute(ctx, f.options())
+		Expect(err).To(BeNil())
+		Expect(result.Moved).To(Equal(0))
+		expectArchiveNotMoved(ctx, f, "reopened", content)
+	})
+
 	It("Archive moves a completed_date page touched inside the window", func() {
 		f := newArchiveRulesFixture(ctx)
 		f.writePage("dated", "status: completed\ncompleted_date: 2026-12-05\n")

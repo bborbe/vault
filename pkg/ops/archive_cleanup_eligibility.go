@@ -132,15 +132,37 @@ func (o *archiveCleanupOperation) evaluateEligible(
 	); err != nil {
 		return nil, nil, nil, err
 	}
-	// A fallback page whose finish could not be resolved stays live.
-	resolved := make([]archiveEligiblePage, 0, len(keptEligible))
-	for _, page := range keptEligible {
+	// A fallback page whose finish could not be resolved stays live, and a
+	// fallback page whose exact finish is not older than after_days stays live
+	// too: its content at head may match the pre-window base while its
+	// status-setting commit lies inside the window (a page reopened and
+	// completed again with the same bytes).
+	resolved := filterArchiveResolvedEligible(
+		keptEligible, fallbackSet, options.AfterDays, now,
+	)
+	return resolved, keptSkipped, ambiguousSkipped, nil
+}
+
+// filterArchiveResolvedEligible drops pages with a zero finish and fallback
+// pages whose resolved finish is not strictly older than after_days.
+func filterArchiveResolvedEligible(
+	eligible []archiveEligiblePage,
+	fallbackSet map[string]struct{},
+	afterDays int,
+	now time.Time,
+) []archiveEligiblePage {
+	after := time.Duration(afterDays) * 24 * time.Hour
+	resolved := make([]archiveEligiblePage, 0, len(eligible))
+	for _, page := range eligible {
 		if page.Finish.IsZero() {
+			continue
+		}
+		if _, ok := fallbackSet[page.Path]; ok && now.Sub(page.Finish) <= after {
 			continue
 		}
 		resolved = append(resolved, page)
 	}
-	return resolved, keptSkipped, ambiguousSkipped, nil
+	return resolved
 }
 
 // appendArchiveFallbackPages adds the pages without completed_date that are old
@@ -193,8 +215,9 @@ const archiveEmptyTreeSHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 // 56k commits of the last 7 days). A repository with no commit before
 // windowStart diffs against the empty tree, so every page counts as touched and
 // waits. A page edited inside the window and reverted to its base content is
-// not listed; its finish date is before the window too, so archiving it is
-// still right.
+// not listed; the exact finish resolved later for it is re-checked against
+// after_days (filterArchiveResolvedEligible), so a page whose status-setting
+// commit lies inside the window stays live.
 func (o *archiveCleanupOperation) readArchiveTouchedSince(
 	ctx context.Context,
 	cloneDir string,
