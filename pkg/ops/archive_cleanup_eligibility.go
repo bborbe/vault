@@ -128,7 +128,7 @@ func (o *archiveCleanupOperation) evaluateEligible(
 		resolveLimit = options.MaxPagesPerRun
 	}
 	if err := o.resolveRunFinishTimes(
-		ctx, cloneDir, snapshot, options.TasksDir, keptEligible[:resolveLimit], fallbackSet,
+		ctx, cloneDir, snapshot, options.TasksDir, keptEligible, resolveLimit, fallbackSet,
 	); err != nil {
 		return nil, nil, nil, err
 	}
@@ -274,26 +274,32 @@ func (o *archiveCleanupOperation) readArchiveBaseCommit(
 }
 
 // resolveRunFinishTimes replaces the provisional finish of the fallback pages
-// in eligible (at most MaxPagesPerRun pages, the ones this run will move) with
+// among the first limit pages of eligible (the ones this run will move) with
 // the exact finish from the fetched history, in batches of at most
-// archiveHistoryPathspecLimit literal pathspecs. A page whose finish cannot be
-// resolved gets a zero finish and is dropped by the caller.
+// archiveHistoryPathspecLimit literal pathspecs. Every fallback page whose
+// finish cannot be resolved — including one outside the limit, whose
+// provisional finish is never used — gets a zero finish and is dropped by the
+// caller, so a provisional finish never reaches a move.
 func (o *archiveCleanupOperation) resolveRunFinishTimes(
 	ctx context.Context,
 	cloneDir string,
 	snapshot *archiveSnapshot,
 	tasksDir string,
 	eligible []archiveEligiblePage,
+	limit int,
 	fallbackSet map[string]struct{},
 ) error {
-	paths := make([]string, 0, len(eligible))
-	for _, page := range eligible {
+	if limit > len(eligible) {
+		limit = len(eligible)
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	paths := make([]string, 0, limit)
+	for _, page := range eligible[:limit] {
 		if _, ok := fallbackSet[page.Path]; ok {
 			paths = append(paths, page.Path)
 		}
-	}
-	if len(paths) == 0 {
-		return nil
 	}
 	finishes := make(map[string]time.Time, len(paths))
 	for start := 0; start < len(paths); start += archiveHistoryPathspecLimit {
