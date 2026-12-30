@@ -98,42 +98,259 @@ func (o *archiveCleanupOperation) evaluateEligible(
 		return nil, nil, nil, err
 	}
 	finished, fallbackPages := splitArchiveFinishedPages(pending, goalTerminal)
+	fallbackSet := make(map[string]struct{})
 	if len(fallbackPages) > 0 {
-		fallbackPaths := make([]string, 0, len(fallbackPages))
-		for _, pp := range fallbackPages {
-			fallbackPaths = append(fallbackPaths, pp.item.path)
-		}
-		finishes, fallbackErr := o.resolveFallbackFinishTimes(
-			ctx, cloneDir, snapshot, options.TasksDir, fallbackPaths,
+		finished, err = o.appendArchiveFallbackPages(
+			ctx, cloneDir, snapshot, options, now, finished, fallbackPages, fallbackSet,
 		)
-		if fallbackErr != nil {
-			return nil, nil, nil, fallbackErr
-		}
-		for _, pp := range fallbackPages {
-			finish, ok := finishes[pp.item.path]
-			if !ok {
-				continue
-			}
-			finished = append(finished, archiveFinishedPage{item: pp.item, finish: finish})
+		if err != nil {
+			return nil, nil, nil, err
 		}
 	}
 	eligible := selectArchiveEligiblePages(finished, options.AfterDays, now)
-	if len(protected) == 0 {
-		return eligible, nil, ambiguousSkipped, nil
-	}
-	keptEligible := make([]archiveEligiblePage, 0, len(eligible))
+	keptEligible := eligible
 	var keptSkipped []ArchiveSkipped
+	if len(protected) > 0 {
+		keptEligible = make([]archiveEligiblePage, 0, len(eligible))
+		for _, page := range eligible {
+			if reason, ok := protected[page.Name]; ok {
+				keptSkipped = append(keptSkipped, ArchiveSkipped{
+					Name:   page.Name,
+					Reason: reason,
+				})
+				continue
+			}
+			keptEligible = append(keptEligible, page)
+		}
+	}
+	resolveLimit := len(keptEligible)
+	if resolveLimit > options.MaxPagesPerRun {
+		resolveLimit = options.MaxPagesPerRun
+	}
+	if err := o.resolveRunFinishTimes(
+		ctx, cloneDir, snapshot, options.TasksDir, keptEligible, resolveLimit, fallbackSet,
+	); err != nil {
+		return nil, nil, nil, err
+	}
+	// A fallback page whose finish could not be resolved stays live, and a
+	// fallback page whose exact finish is not older than after_days stays live
+	// too: its content at head may match the pre-window base while its
+	// status-setting commit lies inside the window (a page reopened and
+	// completed again with the same bytes).
+	resolved := filterArchiveResolvedEligible(
+		keptEligible, fallbackSet, options.AfterDays, now,
+	)
+	return resolved, keptSkipped, ambiguousSkipped, nil
+}
+
+// filterArchiveResolvedEligible drops pages with a zero finish and fallback
+// pages whose resolved finish is not strictly older than after_days.
+func filterArchiveResolvedEligible(
+	eligible []archiveEligiblePage,
+	fallbackSet map[string]struct{},
+	afterDays int,
+	now time.Time,
+) []archiveEligiblePage {
+	after := time.Duration(afterDays) * 24 * time.Hour
+	resolved := make([]archiveEligiblePage, 0, len(eligible))
 	for _, page := range eligible {
-		if reason, ok := protected[page.Name]; ok {
-			keptSkipped = append(keptSkipped, ArchiveSkipped{
-				Name:   page.Name,
-				Reason: reason,
-			})
+		if page.Finish.IsZero() {
 			continue
 		}
-		keptEligible = append(keptEligible, page)
+		if _, ok := fallbackSet[page.Path]; ok && now.Sub(page.Finish) <= after {
+			continue
+		}
+		resolved = append(resolved, page)
 	}
-	return keptEligible, keptSkipped, ambiguousSkipped, nil
+	return resolved
+}
+
+// appendArchiveFallbackPages adds the pages without completed_date that are old
+// enough to the finished list with a provisional finish just older than the
+// window, and records them in fallbackSet. Age eligibility for such a page
+// comes from the window diff: a page touched inside the window is younger than
+// after_days and waits; a page not touched since the window start finished
+// before it. A bulk edit after the finish therefore only makes a page wait
+// longer. The exact finish instant is resolved later for the pages this run
+// selects only.
+func (o *archiveCleanupOperation) appendArchiveFallbackPages(
+	ctx context.Context,
+	cloneDir string,
+	snapshot *archiveSnapshot,
+	options ArchiveCleanupOptions,
+	now time.Time,
+	finished []archiveFinishedPage,
+	fallbackPages []archivePendingPage,
+	fallbackSet map[string]struct{},
+) ([]archiveFinishedPage, error) {
+	windowStart := now.Add(-time.Duration(options.AfterDays) * 24 * time.Hour)
+	touched, err := o.readArchiveTouchedSince(
+		ctx, cloneDir, snapshot.head, options.TasksDir, windowStart,
+	)
+	if err != nil {
+		return nil, err
+	}
+	provisional := windowStart.Add(-time.Second)
+	for _, pp := range fallbackPages {
+		if _, ok := touched[pp.item.path]; ok {
+			continue
+		}
+		finished = append(finished, archiveFinishedPage{item: pp.item, finish: provisional})
+		fallbackSet[pp.item.path] = struct{}{}
+	}
+	return finished, nil
+}
+
+// archiveEmptyTreeSHA is the SHA-1 of git's empty tree, the base of a
+// repository with no commit older than the window.
+const archiveEmptyTreeSHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+// readArchiveTouchedSince returns the paths under tasksDir whose content
+// differs between the newest commit before windowStart and head. The base is
+// found by commit date (`git rev-list -1 --before=<windowStart>`) and one tree
+// diff (`git diff --name-only -z --no-renames`) lists the changed paths, so the
+// age rule for pages without completed_date is settled with two fast tree
+// reads instead of walking the commits inside the window (measured on the 43k
+// page vault: 0.04 s against 366 s for `git log --since --name-only` over the
+// 56k commits of the last 7 days). A repository with no commit before
+// windowStart diffs against the empty tree, so every page counts as touched and
+// waits. A page edited inside the window and reverted to its base content is
+// not listed; the exact finish resolved later for it is re-checked against
+// after_days (filterArchiveResolvedEligible), so a page whose status-setting
+// commit lies inside the window stays live.
+func (o *archiveCleanupOperation) readArchiveTouchedSince(
+	ctx context.Context,
+	cloneDir string,
+	head string,
+	tasksDir string,
+	windowStart time.Time,
+) (map[string]struct{}, error) {
+	base, err := o.readArchiveBaseCommit(ctx, cloneDir, head, windowStart)
+	if err != nil {
+		return nil, err
+	}
+	dir := strings.TrimSuffix(filepath.ToSlash(tasksDir), "/")
+	if dir == "" {
+		dir = "."
+	}
+	args := []string{
+		"diff",
+		"--name-only",
+		"--no-renames",
+		"-z",
+		base,
+		head,
+		"--",
+		":(literal)" + dir,
+	}
+	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, args...)
+	if err != nil {
+		return nil, errors.Wrapf(
+			ctx,
+			err,
+			"git diff --name-only %s %s: %s",
+			base,
+			head,
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	touched := make(map[string]struct{})
+	for _, token := range strings.Split(string(stdout), "\x00") {
+		entryPath := strings.TrimLeft(token, "\r\n")
+		if entryPath == "" {
+			continue
+		}
+		touched[entryPath] = struct{}{}
+	}
+	return touched, nil
+}
+
+// readArchiveBaseCommit returns the newest commit reachable from head whose
+// commit date is not after windowStart, or the empty tree when none exists.
+func (o *archiveCleanupOperation) readArchiveBaseCommit(
+	ctx context.Context,
+	cloneDir string,
+	head string,
+	windowStart time.Time,
+) (string, error) {
+	args := []string{
+		"rev-list",
+		"-1",
+		"--before=" + windowStart.UTC().Format(time.RFC3339),
+		head,
+	}
+	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, args...)
+	if err != nil {
+		return "", errors.Wrapf(
+			ctx,
+			err,
+			"git rev-list --before %s: %s",
+			head,
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	base := strings.TrimSpace(string(stdout))
+	if base == "" {
+		return archiveEmptyTreeSHA, nil
+	}
+	return base, nil
+}
+
+// resolveRunFinishTimes replaces the provisional finish of the fallback pages
+// among the first limit pages of eligible (the ones this run will move) with
+// the exact finish from the fetched history, in batches of at most
+// archiveHistoryPathspecLimit literal pathspecs. Every fallback page whose
+// finish cannot be resolved — including one outside the limit, whose
+// provisional finish is never used — gets a zero finish and is dropped by the
+// caller, so a provisional finish never reaches a move.
+func (o *archiveCleanupOperation) resolveRunFinishTimes(
+	ctx context.Context,
+	cloneDir string,
+	snapshot *archiveSnapshot,
+	tasksDir string,
+	eligible []archiveEligiblePage,
+	limit int,
+	fallbackSet map[string]struct{},
+) error {
+	if limit > len(eligible) {
+		limit = len(eligible)
+	}
+	if limit < 0 {
+		limit = 0
+	}
+	paths := make([]string, 0, limit)
+	for _, page := range eligible[:limit] {
+		if _, ok := fallbackSet[page.Path]; ok {
+			paths = append(paths, page.Path)
+		}
+	}
+	finishes := make(map[string]time.Time, len(paths))
+	for start := 0; start < len(paths); start += archiveHistoryPathspecLimit {
+		end := start + archiveHistoryPathspecLimit
+		if end > len(paths) {
+			end = len(paths)
+		}
+		chunk, err := o.resolveFallbackFinishTimes(
+			ctx, cloneDir, snapshot, tasksDir, paths[start:end],
+		)
+		if err != nil {
+			return err
+		}
+		for pagePath, finish := range chunk {
+			finishes[pagePath] = finish
+		}
+	}
+	for i := range eligible {
+		if _, ok := fallbackSet[eligible[i].Path]; !ok {
+			continue
+		}
+		if finish, ok := finishes[eligible[i].Path]; ok {
+			eligible[i].Finish = finish
+			continue
+		}
+		eligible[i].Finish = time.Time{}
+	}
+	return nil
 }
 
 // archiveProtectedNamesForSnapshot caches the protected names on the snapshot.

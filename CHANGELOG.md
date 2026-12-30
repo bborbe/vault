@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- fix: archive cleanup settles age eligibility for pages without `completed_date` with a window diff instead of walking the whole history: the newest commit before `now - after_days` is found by commit date (`git rev-list -1 --before`), one tree diff against head (`git diff --name-only -z --no-renames`) lists the pages touched inside the window — those wait, every other page finished before the window — and the exact finish date is resolved from history only for the pages this run selects, in batches of at most 20 literal pathspecs; a fallback page whose finish cannot be resolved, or whose resolved finish is not older than `after_days` (a page reopened and completed again with the same bytes), stays live. A page edited after it finished therefore waits until its edit leaves the window. On the 43k-page vault the window read takes 0.04 s instead of 366 s for `git log --since --name-only` over the 56k commits of the last 7 days. Adds one `archive phase` log line with the duration of each phase (`prepare`, `fetch`, `snapshot`, `evaluate`).
+
 ## v0.10.4
 
 - fix: `log move` moves every dated line inside a `# Progress` section — any top-level bullet or level-2 heading starting with an ISO date, without the separator rules (`- 2026-11-22 00:15+01:00 — …`, `- 2026-12-23T11:40+01:00 (…`, `- 2026-12-06, …`, `- 2026-12-14 14:1x, …`, `- 2026-10-18 Necessity: …`, `## 2026-10-19`, `## 2026-11-27 13:10`, `## 2026-09-23 CEST — …`). Outside `# Progress` the stray-bullet rule stays strict.

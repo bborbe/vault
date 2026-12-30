@@ -219,7 +219,7 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 				}
 				triggered = true
 				changedContent = f.writePage("changed", "status: completed\nnote: edited\n")
-				f.commit(ctx, "2026-12-23T11:00:00Z", "edit changed")
+				f.commit(ctx, "2026-12-16T11:00:00Z", "edit changed")
 				f.push(ctx)
 			},
 		}
