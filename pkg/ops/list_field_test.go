@@ -575,3 +575,461 @@ var _ = Describe("List field add duplicate and remove missing", func() {
 		Expect(after).To(Equal(before))
 	})
 })
+
+type listFieldSetSpec struct {
+	noun     string
+	dir      string
+	pageType string
+	field    string
+	set      func(
+		ctx context.Context,
+		cfg *storage.Config,
+		vaultPath, key, value string,
+		force bool,
+	) error
+}
+
+func listFieldTaskSet(
+	ctx context.Context, cfg *storage.Config, vaultPath, key, value string, force bool,
+) error {
+	return ops.NewFrontmatterSetOperation(
+		storage.NewTaskStorage(cfg),
+		libtime.NewCurrentDateTime(),
+		&mocks.EscalationPublisher{},
+		"personal",
+		cfg.TasksDir,
+		&mocks.OpenPullRequestLister{},
+	).Execute(ctx, vaultPath, "Alpha", key, value, "", "", "", force)
+}
+
+func listFieldGoalSet(
+	ctx context.Context, cfg *storage.Config, vaultPath, key, value string, _ bool,
+) error {
+	return ops.NewGoalSetOperation(
+		storage.NewGoalStorage(cfg), libtime.NewCurrentDateTime(),
+	).Execute(ctx, vaultPath, "Alpha", key, value, "", "", "")
+}
+
+func listFieldTopicSet(
+	ctx context.Context, cfg *storage.Config, vaultPath, key, value string, _ bool,
+) error {
+	return ops.NewTopicSetOperation(
+		storage.NewTopicStorage(cfg), libtime.NewCurrentDateTime(),
+	).Execute(ctx, vaultPath, "Alpha", key, value, "", "", "")
+}
+
+func listFieldObjectiveSet(
+	ctx context.Context, cfg *storage.Config, vaultPath, key, value string, _ bool,
+) error {
+	return ops.NewObjectiveSetOperation(
+		storage.NewObjectiveStorage(cfg),
+	).Execute(ctx, vaultPath, "Alpha", key, value, "", "", "")
+}
+
+func newListFieldSetSpecs() map[string]listFieldSetSpec {
+	return map[string]listFieldSetSpec{
+		"task:themes": {
+			noun: "task", dir: "24 Tasks", pageType: "task", field: "themes",
+			set: listFieldTaskSet,
+		},
+		"task:objectives": {
+			noun: "task", dir: "24 Tasks", pageType: "task", field: "objectives",
+			set: listFieldTaskSet,
+		},
+		"goal:themes": {
+			noun: "goal", dir: "23 Goals", pageType: "goal", field: "themes",
+			set: listFieldGoalSet,
+		},
+		"goal:objectives": {
+			noun: "goal", dir: "23 Goals", pageType: "goal", field: "objectives",
+			set: listFieldGoalSet,
+		},
+		"goal:topics": {
+			noun: "goal", dir: "23 Goals", pageType: "goal", field: "topics",
+			set: listFieldGoalSet,
+		},
+		"topic:themes": {
+			noun: "topic", dir: "25 Topics", pageType: "topic", field: "themes",
+			set: listFieldTopicSet,
+		},
+		"objective:themes": {
+			noun: "objective", dir: "22 Objectives", pageType: "objective", field: "themes",
+			set: listFieldObjectiveSet,
+		},
+	}
+}
+
+func listFieldSetTableArgs(
+	label string,
+	body func(listFieldSetSpec),
+	specs map[string]listFieldSetSpec,
+) []any {
+	order := []string{
+		"task:themes", "task:objectives",
+		"goal:themes", "goal:objectives", "goal:topics",
+		"topic:themes", "objective:themes",
+	}
+	args := make([]any, 0, len(order)+1)
+	args = append(args, body)
+	for _, key := range order {
+		args = append(args, Entry(label+" "+key, specs[key]))
+	}
+	return args
+}
+
+var _ = Describe("List field set refuses a populated list", func() {
+	var ctx context.Context
+
+	BeforeEach(func() {
+		ctx = context.Background()
+	})
+
+	DescribeTable("List field set refuses a populated list and leaves the file byte-identical",
+		listFieldSetTableArgs(
+			"List field set refuses populated",
+			func(spec listFieldSetSpec) {
+				vaultPath, cfg := newListFieldVault()
+				defer func() { _ = os.RemoveAll(vaultPath) }()
+
+				filePath := filepath.Join(vaultPath, spec.dir, "Alpha.md")
+				extra := fmt.Sprintf("%s:\n  - \"[[A]]\"\n  - \"[[B]]\"\n", spec.field)
+				Expect(os.WriteFile(
+					filePath,
+					[]byte(listFieldFixture(spec.pageType, extra)),
+					0600,
+				)).To(Succeed())
+				before, err := os.ReadFile(filePath)
+				Expect(err).To(BeNil())
+
+				err = spec.set(ctx, cfg, vaultPath, spec.field, "[[C]]", false)
+				Expect(err).To(HaveOccurred())
+				Expect(err.Error()).To(ContainSubstring("add"))
+				Expect(err.Error()).To(ContainSubstring("remove"))
+
+				after, err := os.ReadFile(filePath)
+				Expect(err).To(BeNil())
+				Expect(after).To(Equal(before))
+			},
+			newListFieldSetSpecs(),
+		)...,
+	)
+
+	It("List field set refusal is not bypassed by force", func() {
+		vaultPath, cfg := newListFieldVault()
+		defer func() { _ = os.RemoveAll(vaultPath) }()
+
+		spec := newListFieldSetSpecs()["task:themes"]
+		filePath := filepath.Join(vaultPath, spec.dir, "Alpha.md")
+		Expect(os.WriteFile(
+			filePath,
+			[]byte(listFieldFixture("task", "themes:\n  - \"[[A]]\"\n  - \"[[B]]\"\n")),
+			0600,
+		)).To(Succeed())
+		before, err := os.ReadFile(filePath)
+		Expect(err).To(BeNil())
+
+		err = spec.set(ctx, cfg, vaultPath, "themes", "[[C]]", true)
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("add"))
+		Expect(err.Error()).To(ContainSubstring("remove"))
+
+		after, err := os.ReadFile(filePath)
+		Expect(err).To(BeNil())
+		Expect(after).To(Equal(before))
+
+		taskSpec := newListFieldSetSpecs()["task:themes"]
+		err = taskSpec.set(ctx, cfg, vaultPath, "topics", "[[T]]", true)
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("a topic contains goals, not tasks"))
+		Expect(err.Error()).To(ContainSubstring("link the goal to the topic"))
+		after, err = os.ReadFile(filePath)
+		Expect(err).To(BeNil())
+		Expect(after).To(Equal(before))
+	})
+})
+
+var _ = Describe("List field set on absent or empty field", func() {
+	var ctx context.Context
+
+	BeforeEach(func() {
+		ctx = context.Background()
+	})
+
+	run := func(spec listFieldSetSpec, empty bool) {
+		vaultPath, cfg := newListFieldVault()
+		defer func() { _ = os.RemoveAll(vaultPath) }()
+
+		extra := ""
+		if empty {
+			extra = spec.field + ": \"\"\n"
+		}
+		filePath := filepath.Join(vaultPath, spec.dir, "Alpha.md")
+		Expect(os.WriteFile(
+			filePath,
+			[]byte(listFieldFixture(spec.pageType, extra)),
+			0600,
+		)).To(Succeed())
+		before, err := os.ReadFile(filePath)
+		Expect(err).To(BeNil())
+
+		Expect(spec.set(ctx, cfg, vaultPath, spec.field, "[[New]]", false)).To(Succeed())
+
+		values, raw, err := listFieldEntitySpecs[spec.noun].read(
+			ctx, cfg, vaultPath, spec.field,
+		)
+		Expect(err).To(BeNil())
+		Expect(raw[spec.field]).To(Equal("[[New]]"))
+		Expect(values).To(Equal([]string{"[[New]]"}))
+		Expect(raw["page_type"]).To(Equal(spec.pageType))
+		Expect(raw["status"]).To(Equal("in_progress"))
+		assertListFieldBodyUnchanged(filePath, before)
+
+		Expect(spec.set(ctx, cfg, vaultPath, spec.field, "", false)).To(Succeed())
+		values, _, err = listFieldEntitySpecs[spec.noun].read(ctx, cfg, vaultPath, spec.field)
+		Expect(err).To(BeNil())
+		Expect(values).To(BeEmpty())
+		assertListFieldBodyUnchanged(filePath, before)
+	}
+
+	DescribeTable("List field set on an absent field succeeds",
+		listFieldSetTableArgs(
+			"List field set on absent field",
+			func(spec listFieldSetSpec) {
+				run(spec, false)
+			},
+			newListFieldSetSpecs(),
+		)...,
+	)
+
+	DescribeTable("List field set on an empty field succeeds",
+		listFieldSetTableArgs(
+			"List field set on empty field",
+			func(spec listFieldSetSpec) {
+				run(spec, true)
+			},
+			newListFieldSetSpecs(),
+		)...,
+	)
+})
+
+var _ = Describe("List field blocked_by and tags goals contracts", func() {
+	var ctx context.Context
+
+	BeforeEach(func() {
+		ctx = context.Background()
+	})
+
+	DescribeTable("List field blocked_by set on an absent field is still refused",
+		func(spec listFieldSetSpec) {
+			vaultPath, cfg := newListFieldVault()
+			defer func() { _ = os.RemoveAll(vaultPath) }()
+
+			filePath := filepath.Join(vaultPath, spec.dir, "Alpha.md")
+			Expect(os.WriteFile(
+				filePath,
+				[]byte(listFieldFixture(spec.pageType, "")),
+				0600,
+			)).To(Succeed())
+			before, err := os.ReadFile(filePath)
+			Expect(err).To(BeNil())
+
+			err = spec.set(ctx, cfg, vaultPath, "blocked_by", "[[B]]", false)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("blocked_by"))
+
+			after, err := os.ReadFile(filePath)
+			Expect(err).To(BeNil())
+			Expect(after).To(Equal(before))
+		},
+		Entry("List field blocked_by task set refused",
+			newListFieldSetSpecs()["task:themes"]),
+		Entry("List field blocked_by goal set refused",
+			newListFieldSetSpecs()["goal:themes"]),
+	)
+
+	DescribeTable("List field tags and goals set keeps comma-split coercion",
+		func(spec listFieldSetSpec, field, value string, want []string) {
+			vaultPath, cfg := newListFieldVault()
+			defer func() { _ = os.RemoveAll(vaultPath) }()
+
+			filePath := filepath.Join(vaultPath, spec.dir, "Alpha.md")
+			Expect(os.WriteFile(
+				filePath,
+				[]byte(listFieldFixture(spec.pageType, "")),
+				0600,
+			)).To(Succeed())
+
+			Expect(spec.set(ctx, cfg, vaultPath, field, value, false)).To(Succeed())
+			values, _, err := listFieldEntitySpecs[spec.noun].read(ctx, cfg, vaultPath, field)
+			Expect(err).To(BeNil())
+			Expect(values).To(Equal(want))
+		},
+		Entry("List field task tags comma-split set",
+			newListFieldSetSpecs()["task:themes"], "tags", "a,b", []string{"a", "b"}),
+		Entry("List field task goals comma-split set",
+			newListFieldSetSpecs()["task:themes"], "goals", "g1,g2", []string{"g1", "g2"}),
+		Entry("List field goal tags comma-split set",
+			newListFieldSetSpecs()["goal:themes"], "tags", "a,b", []string{"a", "b"}),
+	)
+})
+
+var _ = Describe("List field plain single value", func() {
+	var ctx context.Context
+
+	BeforeEach(func() {
+		ctx = context.Background()
+	})
+
+	type plainCase struct {
+		spec  listFieldSetSpec
+		plain string
+	}
+
+	plainCases := func() []struct {
+		label string
+		c     plainCase
+	} {
+		specs := newListFieldSetSpecs()
+		return []struct {
+			label string
+			c     plainCase
+		}{
+			{"task themes", plainCase{specs["task:themes"], "PlainTheme"}},
+			{"goal objectives", plainCase{specs["goal:objectives"], "PlainObjective"}},
+			{"goal topics", plainCase{specs["goal:topics"], "PlainTopic"}},
+		}
+	}
+
+	writePlain := func(c plainCase) (string, *storage.Config, string, []byte) {
+		vaultPath, cfg := newListFieldVault()
+		filePath := filepath.Join(vaultPath, c.spec.dir, "Alpha.md")
+		extra := c.spec.field + ": " + c.plain + "\n"
+		Expect(os.WriteFile(
+			filePath,
+			[]byte(listFieldFixture(c.spec.pageType, extra)),
+			0600,
+		)).To(Succeed())
+		before, err := os.ReadFile(filePath)
+		Expect(err).To(BeNil())
+		return vaultPath, cfg, filePath, before
+	}
+
+	It("List field plain single value add keeps it and appends", func() {
+		for _, tc := range plainCases() {
+			vaultPath, cfg, filePath, before := writePlain(tc.c)
+			page := listFieldEntitySpecs[tc.c.spec.noun]
+			Expect(page.add(ctx, cfg, vaultPath, tc.c.spec.field, "[[New]]")).To(Succeed())
+
+			values, raw, err := page.read(ctx, cfg, vaultPath, tc.c.spec.field)
+			Expect(err).To(BeNil())
+			Expect(values).To(Equal([]string{tc.c.plain, "[[New]]"}))
+			Expect(raw[tc.c.spec.field]).To(BeAssignableToTypeOf([]any{}))
+			Expect(raw[tc.c.spec.field]).To(HaveLen(2))
+			assertListFieldBodyUnchanged(filePath, before)
+			_ = os.RemoveAll(vaultPath)
+		}
+	})
+
+	It("List field plain single value remove deletes the key", func() {
+		for _, tc := range plainCases() {
+			vaultPath, cfg, filePath, before := writePlain(tc.c)
+			page := listFieldEntitySpecs[tc.c.spec.noun]
+			Expect(page.remove(ctx, cfg, vaultPath, tc.c.spec.field, tc.c.plain)).To(Succeed())
+
+			_, raw, err := page.read(ctx, cfg, vaultPath, tc.c.spec.field)
+			Expect(err).To(BeNil())
+			Expect(raw).NotTo(HaveKey(tc.c.spec.field))
+			assertListFieldBodyUnchanged(filePath, before)
+			_ = os.RemoveAll(vaultPath)
+		}
+	})
+
+	It("List field plain single value remove another reports not found", func() {
+		for _, tc := range plainCases() {
+			vaultPath, cfg, filePath, before := writePlain(tc.c)
+			page := listFieldEntitySpecs[tc.c.spec.noun]
+			err := page.remove(ctx, cfg, vaultPath, tc.c.spec.field, "[[Other]]")
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("not found"))
+			after, err := os.ReadFile(filePath)
+			Expect(err).To(BeNil())
+			Expect(after).To(Equal(before))
+			_ = os.RemoveAll(vaultPath)
+		}
+	})
+
+	It("List field plain single value set refuses a non-empty value", func() {
+		for _, tc := range plainCases() {
+			vaultPath, cfg, filePath, before := writePlain(tc.c)
+			err := tc.c.spec.set(ctx, cfg, vaultPath, tc.c.spec.field, "[[New]]", false)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("add"))
+			Expect(err.Error()).To(ContainSubstring("remove"))
+			after, err := os.ReadFile(filePath)
+			Expect(err).To(BeNil())
+			Expect(after).To(Equal(before))
+			_ = os.RemoveAll(vaultPath)
+		}
+	})
+
+	It("List field plain single value set empty clears the field", func() {
+		for _, tc := range plainCases() {
+			vaultPath, cfg, filePath, before := writePlain(tc.c)
+			Expect(tc.c.spec.set(
+				ctx, cfg, vaultPath, tc.c.spec.field, "", false,
+			)).To(Succeed())
+			values, _, err := listFieldEntitySpecs[tc.c.spec.noun].read(
+				ctx, cfg, vaultPath, tc.c.spec.field,
+			)
+			Expect(err).To(BeNil())
+			Expect(values).To(BeEmpty())
+			assertListFieldBodyUnchanged(filePath, before)
+			_ = os.RemoveAll(vaultPath)
+		}
+	})
+})
+
+var _ = Describe("List field empty cleanup", func() {
+	var ctx context.Context
+
+	BeforeEach(func() {
+		ctx = context.Background()
+	})
+
+	It("List field removing the last entry deletes the key and keeps other keys and body", func() {
+		vaultPath, cfg := newListFieldVault()
+		defer func() { _ = os.RemoveAll(vaultPath) }()
+
+		extra := "themes:\n  - \"[[A]]\"\n  - \"[[B]]\"\npriority: 1\n"
+		filePath := filepath.Join(vaultPath, "24 Tasks", "Alpha.md")
+		Expect(os.WriteFile(
+			filePath,
+			[]byte(listFieldFixture("task", extra)),
+			0600,
+		)).To(Succeed())
+		before, err := os.ReadFile(filePath)
+		Expect(err).To(BeNil())
+
+		page := listFieldEntitySpecs["task"]
+		Expect(page.remove(ctx, cfg, vaultPath, "themes", "[[A]]")).To(Succeed())
+		values, raw, err := page.read(ctx, cfg, vaultPath, "themes")
+		Expect(err).To(BeNil())
+		Expect(values).To(Equal([]string{"[[B]]"}))
+		Expect(raw).To(HaveKey("themes"))
+		Expect(raw["priority"]).To(Equal(1))
+
+		Expect(page.remove(ctx, cfg, vaultPath, "themes", "[[B]]")).To(Succeed())
+		values, raw, err = page.read(ctx, cfg, vaultPath, "themes")
+		Expect(err).To(BeNil())
+		Expect(values).To(BeEmpty())
+		Expect(raw).NotTo(HaveKey("themes"))
+		Expect(raw["priority"]).To(Equal(1))
+		Expect(raw["page_type"]).To(Equal("task"))
+		Expect(raw["status"]).To(Equal("in_progress"))
+
+		after, err := os.ReadFile(filePath)
+		Expect(err).To(BeNil())
+		Expect(string(after)).NotTo(ContainSubstring("themes"))
+		assertListFieldBodyUnchanged(filePath, before)
+	})
+})

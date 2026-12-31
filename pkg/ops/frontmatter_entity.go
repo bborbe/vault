@@ -135,6 +135,14 @@ func (o *goalSetOperation) Execute(
 		return err
 	}
 
+	// Refuse replacing a populated themes, objectives or topics list with a
+	// scalar before any mutation.
+	if err := populatedListSetRefusal(
+		ctx, "goal", entityName, key, value, goalListFieldCurrent(goal, key),
+	); err != nil {
+		return err
+	}
+
 	// Refuse a direct provenance write before anything is mutated — see
 	// flagProvenanceSetRefusal. Nothing below runs on this path, so the goal file
 	// stays byte-identical.
@@ -316,6 +324,12 @@ func (o *objectiveSetOperation) Execute(
 	if err != nil {
 		return errors.Wrap(ctx, err, "find objective")
 	}
+	// Refuse replacing a populated themes list with a scalar before any mutation.
+	if err := populatedListSetRefusal(
+		ctx, "objective", entityName, key, value, objective.Themes(),
+	); err != nil {
+		return err
+	}
 	if err := objective.SetField(ctx, key, value); err != nil {
 		return errors.Wrap(ctx, err, fmt.Sprintf("set field %q", key))
 	}
@@ -381,6 +395,13 @@ func (o *topicSetOperation) Execute(
 	// flagProvenanceSetRefusal. Nothing below runs on this path, so the topic
 	// file stays byte-identical.
 	if err := flagProvenanceSetRefusal(ctx, "topic", entityName, key); err != nil {
+		return err
+	}
+
+	// Refuse replacing a populated themes list with a scalar before any mutation.
+	if err := populatedListSetRefusal(
+		ctx, "topic", entityName, key, value, topic.Themes(),
+	); err != nil {
 		return err
 	}
 

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 - feat: list add/remove operations cover every link list per page type — task `themes`, `objectives` and remove-only `topics`; goal `themes` and `objectives`; topic `themes`; objective `themes` — with a per-page-type allowed-field table whose unknown-field error names the allowed fields, domain accessors for the new fields that delete the key when emptied, and refusals for adding or setting a non-empty `topics` on a task pointing at linking the goal to the topic instead.
+- fix: `set` refuses a non-empty value on a populated `themes`, `objectives` or `topics` list (naming `add` and `remove`) across task, goal, topic and objective, with no `--force` bypass; setting an absent or empty field, clearing with `""`, and the `blocked_by`, `tags` and `goals` contracts are unchanged, and removing the last list entry deletes the key.
 
 ## v0.11.1
 

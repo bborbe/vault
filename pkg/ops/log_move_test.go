@@ -399,21 +399,26 @@ var _ = Describe("Log move", func() {
 		Expect(logContent).To(ContainSubstring("- 2026-06-15 Sprint notes"))
 	})
 
-	It("leaves an ordinary dated planning bullet with a bare space outside # Progress on the page", func() {
-		pageName := "Bare Space Plan"
-		pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
-			"# Tasks\n\n- 2026-06-15 Renew domain\n\n" +
-			"# Progress\n\n- 2026-06-15 — an entry\n"
-		Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
+	It(
+		"leaves an ordinary dated planning bullet with a bare space outside # Progress on the page",
+		func() {
+			pageName := "Bare Space Plan"
+			pageContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+				"# Tasks\n\n- 2026-06-15 Renew domain\n\n" +
+				"# Progress\n\n- 2026-06-15 — an entry\n"
+			Expect(logWriteFile(taskPagePath(vault, pageName), pageContent)).To(Succeed())
 
-		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
-		Expect(err).To(BeNil())
-		Expect(result.Moved).To(HaveLen(1))
-		updatedPage := logReadFile(taskPagePath(vault, pageName))
-		Expect(updatedPage).To(ContainSubstring("- 2026-06-15 Renew domain"))
-		Expect(updatedPage).NotTo(ContainSubstring("- 2026-06-15 — an entry"))
-		Expect(logReadFile(taskLogPath(vaultPath, pageName))).To(ContainSubstring("- 2026-06-15 — an entry"))
-	})
+			result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+			Expect(err).To(BeNil())
+			Expect(result.Moved).To(HaveLen(1))
+			updatedPage := logReadFile(taskPagePath(vault, pageName))
+			Expect(updatedPage).To(ContainSubstring("- 2026-06-15 Renew domain"))
+			Expect(updatedPage).NotTo(ContainSubstring("- 2026-06-15 — an entry"))
+			Expect(
+				logReadFile(taskLogPath(vaultPath, pageName)),
+			).To(ContainSubstring("- 2026-06-15 — an entry"))
+		},
+	)
 
 	It("leaves the page byte-identical when there is no # Progress section", func() {
 		pageName := "No Progress"
@@ -489,21 +494,24 @@ var _ = Describe("Log move", func() {
 		Expect(result.Skipped).To(BeEmpty())
 	})
 
-	It("moves only the named pages when a page filter is given and leaves the rest byte-identical", func() {
-		pageOneContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
-			"# Progress\n\n- 2026-01-01 — first entry\n"
-		pageTwoContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
-			"# Progress\n\n- 2026-01-02 — second entry\n"
-		Expect(logWriteFile(taskPagePath(vault, "Task One"), pageOneContent)).To(Succeed())
-		Expect(logWriteFile(taskPagePath(vault, "Task Two"), pageTwoContent)).To(Succeed())
+	It(
+		"moves only the named pages when a page filter is given and leaves the rest byte-identical",
+		func() {
+			pageOneContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+				"# Progress\n\n- 2026-01-01 — first entry\n"
+			pageTwoContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
+				"# Progress\n\n- 2026-01-02 — second entry\n"
+			Expect(logWriteFile(taskPagePath(vault, "Task One"), pageOneContent)).To(Succeed())
+			Expect(logWriteFile(taskPagePath(vault, "Task Two"), pageTwoContent)).To(Succeed())
 
-		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false, "Task Two")
-		Expect(err).To(BeNil())
-		Expect(result.Moved).To(HaveLen(1))
-		Expect(result.Moved[0].Page).To(Equal("Task Two"))
-		Expect(logReadFile(taskPagePath(vault, "Task One"))).To(Equal(pageOneContent))
-		Expect(logReadFile(taskPagePath(vault, "Task Two"))).ToNot(Equal(pageTwoContent))
-	})
+			result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false, "Task Two")
+			Expect(err).To(BeNil())
+			Expect(result.Moved).To(HaveLen(1))
+			Expect(result.Moved[0].Page).To(Equal("Task Two"))
+			Expect(logReadFile(taskPagePath(vault, "Task One"))).To(Equal(pageOneContent))
+			Expect(logReadFile(taskPagePath(vault, "Task Two"))).ToNot(Equal(pageTwoContent))
+		},
+	)
 
 	It("returns an error for an unknown page name and moves nothing", func() {
 		pageOneContent := "---\nstatus: next\npage_type: task\n---\nTags: [[Task]]\n\n" +
@@ -523,28 +531,31 @@ var _ = Describe("Log move", func() {
 		Expect(os.IsNotExist(statErr)).To(BeTrue())
 	})
 
-	It("moves only open pages when no page filter is given and reports closed pages as skipped", func() {
-		openContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
-			"# Progress\n\n- 2026-01-01 — open entry\n"
-		completedContent := "---\nstatus: completed\npage_type: task\n---\nTags: [[Task]]\n\n" +
-			"# Progress\n\n- 2026-01-02 — completed entry\n"
-		abortedContent := "---\nstatus: aborted\npage_type: task\n---\nTags: [[Task]]\n\n" +
-			"# Progress\n\n- 2026-01-03 — aborted entry\n"
-		Expect(logWriteFile(taskPagePath(vault, "Open"), openContent)).To(Succeed())
-		Expect(logWriteFile(taskPagePath(vault, "Completed"), completedContent)).To(Succeed())
-		Expect(logWriteFile(taskPagePath(vault, "Aborted"), abortedContent)).To(Succeed())
+	It(
+		"moves only open pages when no page filter is given and reports closed pages as skipped",
+		func() {
+			openContent := "---\nstatus: in_progress\npage_type: task\n---\nTags: [[Task]]\n\n" +
+				"# Progress\n\n- 2026-01-01 — open entry\n"
+			completedContent := "---\nstatus: completed\npage_type: task\n---\nTags: [[Task]]\n\n" +
+				"# Progress\n\n- 2026-01-02 — completed entry\n"
+			abortedContent := "---\nstatus: aborted\npage_type: task\n---\nTags: [[Task]]\n\n" +
+				"# Progress\n\n- 2026-01-03 — aborted entry\n"
+			Expect(logWriteFile(taskPagePath(vault, "Open"), openContent)).To(Succeed())
+			Expect(logWriteFile(taskPagePath(vault, "Completed"), completedContent)).To(Succeed())
+			Expect(logWriteFile(taskPagePath(vault, "Aborted"), abortedContent)).To(Succeed())
 
-		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
-		Expect(err).To(BeNil())
-		Expect(result.Moved).To(HaveLen(1))
-		Expect(result.Moved[0].Page).To(Equal("Open"))
-		Expect(result.Skipped).To(ConsistOf(
-			ops.LogMoveSkipped{Name: "Completed", Reason: "closed"},
-			ops.LogMoveSkipped{Name: "Aborted", Reason: "closed"},
-		))
-		Expect(logReadFile(taskPagePath(vault, "Completed"))).To(Equal(completedContent))
-		Expect(logReadFile(taskPagePath(vault, "Aborted"))).To(Equal(abortedContent))
-	})
+			result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
+			Expect(err).To(BeNil())
+			Expect(result.Moved).To(HaveLen(1))
+			Expect(result.Moved[0].Page).To(Equal("Open"))
+			Expect(result.Skipped).To(ConsistOf(
+				ops.LogMoveSkipped{Name: "Completed", Reason: "closed"},
+				ops.LogMoveSkipped{Name: "Aborted", Reason: "closed"},
+			))
+			Expect(logReadFile(taskPagePath(vault, "Completed"))).To(Equal(completedContent))
+			Expect(logReadFile(taskPagePath(vault, "Aborted"))).To(Equal(abortedContent))
+		},
+	)
 
 	It("treats the legacy done status as closed", func() {
 		doneContent := "---\nstatus: done\npage_type: task\n---\nTags: [[Task]]\n\n" +
@@ -554,7 +565,9 @@ var _ = Describe("Log move", func() {
 		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
 		Expect(err).To(BeNil())
 		Expect(result.Moved).To(BeEmpty())
-		Expect(result.Skipped).To(ContainElement(ops.LogMoveSkipped{Name: "Done", Reason: "closed"}))
+		Expect(
+			result.Skipped,
+		).To(ContainElement(ops.LogMoveSkipped{Name: "Done", Reason: "closed"}))
 		Expect(logReadFile(taskPagePath(vault, "Done"))).To(Equal(doneContent))
 	})
 
@@ -716,7 +729,9 @@ var _ = Describe("Log move", func() {
 		result, err := ops.NewLogMoveOperation().Execute(ctx, vault, false)
 		Expect(err).To(BeNil())
 		Expect(result.Moved).To(HaveLen(1))
-		Expect(result.Moved[0].Entry).To(Equal("- 2026-11-29 **Channel deferred by the operator.**"))
+		Expect(
+			result.Moved[0].Entry,
+		).To(Equal("- 2026-11-29 **Channel deferred by the operator.**"))
 		Expect(logReadFile(taskLogPath(vaultPath, pageName))).To(Equal(
 			"---\npage_type: log\n---\n\n- 2026-11-29 **Channel deferred by the operator.**\n",
 		))

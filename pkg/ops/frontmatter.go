@@ -100,17 +100,10 @@ func (o *frontmatterSetOperation) Execute(
 		return errors.Wrap(ctx, err, "find task")
 	}
 
-	// Refuse a non-empty blocked_by before anything is mutated: `set` has no
-	// list form for this field, and writing the scalar would record a dependency
-	// every reader discards. Nothing below runs on this path, so the file stays
-	// byte-identical. --force does not bypass this — it is scoped to the phase
-	// guard, and the refusal is deliberately absolute (spec 050 Non-goal).
-	if err := blockedBySetRefusal(ctx, "task", taskName, key, value); err != nil {
-		return err
-	}
-
-	// Refuse a non-empty topics write before any mutation; topics contain goals, not tasks.
-	if err := taskTopicsSetRefusal(ctx, taskName, key, value); err != nil {
+	// Refuse blocked_by, non-empty topics and populated lists before anything is
+	// mutated; nothing below runs on these paths, so the file stays byte-identical,
+	// and --force does not bypass them (spec 050 Non-goal).
+	if err := taskSetListRefusals(ctx, task, taskName, key, value); err != nil {
 		return err
 	}
 

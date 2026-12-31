@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [002-list-field-operations]
+summary: Added populated-list set refusal for themes/objectives/topics wired into task, goal, topic and objective set operations with no force bypass, extended real-file List field tests and updated CHANGELOG.
+execution_id: 15fc93f4-c1f0-5d63-a228-653762054ba5-exec-005-spec-002-list-field-set-guard
+dark-factory-version: dev
 created: "2026-12-31T12:40:00Z"
 queued: "2026-12-31T12:13:36Z"
+started: "2026-12-31T12:23:54Z"
+completed: "2026-12-31T12:39:50Z"
 branch: dark-factory/list-field-operations
 task: 15fc93f4-c1f0-5d63-a228-653762054ba5
 ---
