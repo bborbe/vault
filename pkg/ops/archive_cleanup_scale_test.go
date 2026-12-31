@@ -5,6 +5,7 @@
 package ops_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -152,6 +153,21 @@ var _ = Describe("Archive cleanup scale fixture", func() {
 			Expect(archiveGitLogPaths(call)).To(HaveLen(20))
 		}
 		Expect(chunks).To(Equal(50))
+
+		// The 40k-page eligibility walk reads page blobs in bounded cat-file
+		// batches so it never holds every page's content and parsed frontmatter
+		// in memory at once.
+		batchSizes := make([]int, 0)
+		for _, call := range runner.calls {
+			if len(call.args) < 2 || call.args[0] != "cat-file" || call.args[1] != "--batch" {
+				continue
+			}
+			batchSizes = append(batchSizes, bytes.Count(call.stdin, []byte("\n")))
+		}
+		Expect(batchSizes).NotTo(BeEmpty())
+		for _, size := range batchSizes {
+			Expect(size).To(BeNumerically("<=", 512))
+		}
 
 		line := fmt.Sprintf(
 			"moved=%d pushes=%d attempts=%d",
