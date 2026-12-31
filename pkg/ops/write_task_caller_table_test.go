@@ -113,7 +113,7 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 			func() error {
 				op := ops.NewDeferOperation(store, store, libtime.NewCurrentDateTime())
 				_, err := op.Execute(
-					ctx, vaultPath, "Archived", "2026-12-30", "vault-a",
+					ctx, vaultPath, "Archived", "2099-12-30", "vault-a",
 				)
 				return err
 			},
@@ -123,7 +123,7 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 			func() error {
 				op := ops.NewDeferOperation(store, store, libtime.NewCurrentDateTime())
 				_, err := op.Execute(
-					ctx, vaultPath, "Archived", "2026-12-30", "vault-a",
+					ctx, vaultPath, "Archived", "2099-12-30", "vault-a",
 				)
 				return err
 			},
