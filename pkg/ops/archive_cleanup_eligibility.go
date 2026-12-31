@@ -48,7 +48,7 @@ type archiveCandidateItem struct {
 // goal-status resolution.
 type archivePendingPage struct {
 	item      archiveCandidateItem
-	fm        domain.FrontmatterMap
+	meta      archivePageMeta
 	goalPaths []string
 }
 
@@ -75,13 +75,12 @@ func (o *archiveCleanupOperation) evaluateEligible(
 	if len(items) == 0 {
 		return nil, nil, nil, nil
 	}
-	pageBlobs, err := o.readBlobs(ctx, cloneDir, pageSHAs)
+	metas, err := o.readArchivePageMeta(ctx, cloneDir, pageSHAs)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	parser := newArchiveFrontmatterParser(ctx, pageBlobs)
 	pending, goalPaths, goalSHAs, ambiguousSkipped := filterArchivePendingPages(
-		snapshot, items, parser, now,
+		snapshot, items, metas, now,
 	)
 	if len(pending) == 0 {
 		return nil, nil, ambiguousSkipped, nil
@@ -339,15 +338,32 @@ func (o *archiveCleanupOperation) archiveProtectedNames(
 		return map[string]string{}, nil
 	}
 	sort.Slice(referrers, func(i, j int) bool { return referrers[i].path < referrers[j].path })
-	blobs, err := o.readBlobs(ctx, cloneDir, archiveReferrerSHAs(referrers))
-	if err != nil {
-		return nil, err
+	shas := archiveReferrerSHAs(referrers)
+	refsBySHA := make(map[string][]archiveReferrer, len(shas))
+	for _, ref := range referrers {
+		refsBySHA[ref.sha] = append(refsBySHA[ref.sha], ref)
 	}
 	protected := make(map[string]string)
-	for _, ref := range referrers {
-		archiveCollectReferrerLinks(
-			ctx, snapshot.tasksPrefix, goalsPrefix, topicsPrefix, ref, blobs, protected,
-		)
+	for start := 0; start < len(shas); start += archiveBlobBatchSize {
+		end := start + archiveBlobBatchSize
+		if end > len(shas) {
+			end = len(shas)
+		}
+		blobs, err := o.readBlobs(ctx, cloneDir, shas[start:end])
+		if err != nil {
+			return nil, err
+		}
+		for _, sha := range shas[start:end] {
+			content, ok := blobs[sha]
+			if !ok {
+				continue
+			}
+			for _, ref := range refsBySHA[sha] {
+				archiveCollectReferrerLinks(
+					ctx, snapshot.tasksPrefix, goalsPrefix, topicsPrefix, ref, content, protected,
+				)
+			}
+		}
 	}
 	return protected, nil
 }
@@ -398,13 +414,9 @@ func archiveCollectReferrerLinks(
 	ctx context.Context,
 	tasksPrefix, goalsPrefix, topicsPrefix string,
 	ref archiveReferrer,
-	blobs map[string][]byte,
+	content []byte,
 	protected map[string]string,
 ) {
-	content, ok := blobs[ref.sha]
-	if !ok {
-		return
-	}
 	data, parseErr := storage.ParseFrontmatterMap(ctx, content)
 	if parseErr != nil {
 		return
@@ -525,48 +537,70 @@ func collectArchiveCandidateItems(
 	return items, shas
 }
 
-// archiveFrontmatterParser parses page frontmatter once per blob SHA.
-type archiveFrontmatterParser struct {
-	ctx   context.Context
-	blobs map[string][]byte
-	cache map[string]archiveParsedFrontmatter
+// archiveBlobBatchSize bounds how many page blobs one `git cat-file --batch`
+// call reads and how many parsed frontmatter maps are alive at once: the
+// eligibility walk over 42k pages then never holds every page's content and
+// parsed frontmatter in memory together.
+const archiveBlobBatchSize = 512
+
+// archivePageMeta is the small slice of one page's frontmatter the eligibility
+// rules read. The parsed frontmatter map is dropped right after extraction.
+type archivePageMeta struct {
+	ok             bool
+	status         string
+	lockID         string
+	lockValidUntil *time.Time
+	recurring      string
+	goalNames      []string
+	completedDate  *time.Time
 }
 
-type archiveParsedFrontmatter struct {
-	fm domain.FrontmatterMap
-	ok bool
-}
-
-func newArchiveFrontmatterParser(
+// readArchivePageMeta reads the candidate page blobs in bounded chunks and
+// keeps only the frontmatter fields the eligibility rules use.
+func (o *archiveCleanupOperation) readArchivePageMeta(
 	ctx context.Context,
-	blobs map[string][]byte,
-) *archiveFrontmatterParser {
-	return &archiveFrontmatterParser{
-		ctx:   ctx,
-		blobs: blobs,
-		cache: make(map[string]archiveParsedFrontmatter),
+	cloneDir string,
+	shas []string,
+) (map[string]archivePageMeta, error) {
+	metas := make(map[string]archivePageMeta, len(shas))
+	for start := 0; start < len(shas); start += archiveBlobBatchSize {
+		end := start + archiveBlobBatchSize
+		if end > len(shas) {
+			end = len(shas)
+		}
+		chunk := shas[start:end]
+		blobs, err := o.readBlobs(ctx, cloneDir, chunk)
+		if err != nil {
+			return nil, err
+		}
+		for _, sha := range chunk {
+			content, present := blobs[sha]
+			metas[sha] = archiveParsePageMeta(ctx, content, present)
+		}
 	}
+	return metas, nil
 }
 
-func (p *archiveFrontmatterParser) parse(sha string) archiveParsedFrontmatter {
-	if cached, ok := p.cache[sha]; ok {
-		return cached
+// archiveParsePageMeta parses one page blob and extracts only the fields the
+// eligibility rules read; the parsed frontmatter map is dropped immediately.
+func archiveParsePageMeta(ctx context.Context, content []byte, present bool) archivePageMeta {
+	if !present {
+		return archivePageMeta{}
 	}
-	content, ok := p.blobs[sha]
-	if !ok {
-		parsed := archiveParsedFrontmatter{}
-		p.cache[sha] = parsed
-		return parsed
-	}
-	data, err := storage.ParseFrontmatterMap(p.ctx, content)
+	data, err := storage.ParseFrontmatterMap(ctx, content)
 	if err != nil {
-		parsed := archiveParsedFrontmatter{}
-		p.cache[sha] = parsed
-		return parsed
+		return archivePageMeta{}
 	}
-	parsed := archiveParsedFrontmatter{fm: domain.NewFrontmatterMap(data), ok: true}
-	p.cache[sha] = parsed
-	return parsed
+	fm := domain.NewFrontmatterMap(data)
+	return archivePageMeta{
+		ok:             true,
+		status:         fm.GetString("status"),
+		lockID:         fm.GetString("lock_id"),
+		lockValidUntil: fm.GetTime("lock_valid_until"),
+		recurring:      fm.GetString("recurring"),
+		goalNames:      archiveGoalNames(fm),
+		completedDate:  fm.GetTime("completed_date"),
+	}
 }
 
 // filterArchivePendingPages applies the status, lock, recurring and goal-link
@@ -575,7 +609,7 @@ func (p *archiveFrontmatterParser) parse(sha string) archiveParsedFrontmatter {
 func filterArchivePendingPages(
 	snapshot *archiveSnapshot,
 	items []archiveCandidateItem,
-	parser *archiveFrontmatterParser,
+	metas map[string]archivePageMeta,
 	now time.Time,
 ) ([]archivePendingPage, map[string]struct{}, []string, []ArchiveSkipped) {
 	pending := make([]archivePendingPage, 0, len(items))
@@ -584,7 +618,7 @@ func filterArchivePendingPages(
 	goalSHAs := make([]string, 0)
 	seenGoalSHA := make(map[string]struct{})
 	for _, item := range items {
-		page, ambiguous, ok := archivePendingCandidate(snapshot, parser, item, now)
+		page, ambiguous, ok := archivePendingCandidate(snapshot, metas, item, now)
 		if ambiguous != nil {
 			ambiguousSkipped = append(ambiguousSkipped, *ambiguous)
 		}
@@ -603,22 +637,22 @@ func filterArchivePendingPages(
 // links of one candidate. ok is false when the page stays live.
 func archivePendingCandidate(
 	snapshot *archiveSnapshot,
-	parser *archiveFrontmatterParser,
+	metas map[string]archivePageMeta,
 	item archiveCandidateItem,
 	now time.Time,
 ) (archivePendingPage, *ArchiveSkipped, bool) {
-	parsed := parser.parse(item.entry.SHA)
-	if !parsed.ok ||
-		!archiveStatusTerminal(parsed.fm.GetString("status")) ||
-		archiveHasLiveLock(parsed.fm, now) ||
-		parsed.fm.GetString("recurring") != "" {
+	meta := metas[item.entry.SHA]
+	if !meta.ok ||
+		!archiveStatusTerminal(meta.status) ||
+		archiveHasLiveLock(meta, now) ||
+		meta.recurring != "" {
 		return archivePendingPage{}, nil, false
 	}
-	goalPaths, ambiguous, ok := archiveGoalLinksForItem(snapshot, parsed.fm, item)
+	goalPaths, ambiguous, ok := archiveGoalLinksForItem(snapshot, meta.goalNames, item)
 	if !ok {
 		return archivePendingPage{}, ambiguous, false
 	}
-	return archivePendingPage{item: item, fm: parsed.fm, goalPaths: goalPaths}, nil, true
+	return archivePendingPage{item: item, meta: meta, goalPaths: goalPaths}, nil, true
 }
 
 // appendUniqueGoalSHAs records the unique goal paths and blob SHAs to read.
@@ -648,10 +682,10 @@ func appendUniqueGoalSHAs(
 // page must stay live; ambiguous is set when the reason is an ambiguous link.
 func archiveGoalLinksForItem(
 	snapshot *archiveSnapshot,
-	fm domain.FrontmatterMap,
+	goalNames []string,
 	item archiveCandidateItem,
 ) ([]string, *ArchiveSkipped, bool) {
-	goalPaths, resolution, ambiguousName := resolveArchiveGoalLinks(snapshot, fm)
+	goalPaths, resolution, ambiguousName := resolveArchiveGoalLinks(snapshot, goalNames)
 	switch resolution {
 	case archiveGoalFound:
 		return goalPaths, nil, true
@@ -674,9 +708,8 @@ func archiveGoalLinksForItem(
 // live and is counted with its own reason.
 func resolveArchiveGoalLinks(
 	snapshot *archiveSnapshot,
-	fm domain.FrontmatterMap,
+	names []string,
 ) ([]string, archiveGoalResolution, string) {
-	names := archiveGoalNames(fm)
 	paths := make([]string, 0, len(names))
 	for _, name := range names {
 		goalPath, resolution := snapshot.resolveGoalPath(name)
@@ -740,7 +773,7 @@ func splitArchiveFinishedPages(
 		if !archiveGoalsFinished(pp.goalPaths, goalTerminal) {
 			continue
 		}
-		if completed := pp.fm.GetTime("completed_date"); completed != nil {
+		if completed := pp.meta.completedDate; completed != nil {
 			finished = append(finished, archiveFinishedPage{item: pp.item, finish: *completed})
 			continue
 		}
@@ -1097,15 +1130,14 @@ func archiveStatusTerminal(raw string) bool {
 }
 
 // archiveHasLiveLock reports whether the page carries a live lock.
-func archiveHasLiveLock(fm domain.FrontmatterMap, now time.Time) bool {
-	if fm.GetString("lock_id") == "" {
+func archiveHasLiveLock(meta archivePageMeta, now time.Time) bool {
+	if meta.lockID == "" {
 		return false
 	}
-	validUntil := fm.GetTime("lock_valid_until")
-	if validUntil == nil {
+	if meta.lockValidUntil == nil {
 		return true
 	}
-	return !validUntil.Add(2 * time.Minute).Before(now)
+	return !meta.lockValidUntil.Add(2 * time.Minute).Before(now)
 }
 
 // archiveGoalNames returns the normalised goal names declared in the page's

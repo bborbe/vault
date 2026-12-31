@@ -5,8 +5,10 @@
 package ops
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	libtime "github.com/bborbe/time"
@@ -119,5 +121,62 @@ var _ = Describe("Archive fallback lookup budget", func() {
 		Expect(err).To(BeNil())
 		Expect(runner.calls).To(Equal(2))
 		Expect(deferred).To(Equal(1))
+	})
+})
+
+var _ = Describe("Archive page meta extraction", func() {
+	It("Archive keeps only the eligibility fields from one page blob", func() {
+		content := []byte(
+			"---\nstatus: completed\nlock_id: abc\nlock_valid_until: \"2027-01-01T00:00:00Z\"\nrecurring: weekly\ngoals:\n  - \"[[Some Goal]]\"\ncompleted_date: \"2026-12-01\"\nother: x\n---\nbody\n",
+		)
+		meta := archiveParsePageMeta(context.Background(), content, true)
+		Expect(meta.ok).To(BeTrue())
+		Expect(meta.status).To(Equal("completed"))
+		Expect(meta.lockID).To(Equal("abc"))
+		Expect(meta.lockValidUntil).NotTo(BeNil())
+		Expect(meta.recurring).To(Equal("weekly"))
+		Expect(meta.goalNames).To(Equal([]string{"Some Goal"}))
+		Expect(meta.completedDate).NotTo(BeNil())
+	})
+	It("Archive reports an absent or unparseable page blob as not ok", func() {
+		Expect(archiveParsePageMeta(context.Background(), nil, false).ok).To(BeFalse())
+		Expect(
+			archiveParsePageMeta(context.Background(), []byte("no frontmatter"), true).ok,
+		).To(BeFalse())
+	})
+})
+
+type archiveMetaChunkTestRunner struct {
+	batches []int
+}
+
+func (r *archiveMetaChunkTestRunner) Run(
+	_ context.Context,
+	_ string,
+	_ []string,
+	stdin []byte,
+	_ ...string,
+) ([]byte, []byte, error) {
+	lines := strings.Split(strings.TrimSpace(string(stdin)), "\n")
+	r.batches = append(r.batches, len(lines))
+	var out bytes.Buffer
+	for _, sha := range lines {
+		fmt.Fprintf(&out, "%s missing\n", sha)
+	}
+	return out.Bytes(), nil, nil
+}
+
+var _ = Describe("Archive page meta chunking", func() {
+	It("Archive reads candidate page blobs in batches of at most 512", func() {
+		runner := &archiveMetaChunkTestRunner{}
+		operation := &archiveCleanupOperation{git: runner}
+		shas := make([]string, 0, 1100)
+		for i := 0; i < 1100; i++ {
+			shas = append(shas, fmt.Sprintf("%040d", i))
+		}
+		metas, err := operation.readArchivePageMeta(context.Background(), "", shas)
+		Expect(err).To(BeNil())
+		Expect(metas).To(HaveLen(1100))
+		Expect(runner.batches).To(Equal([]int{512, 512, 76}))
 	})
 })
