@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.10.6
 
 - fix: `CountOperatorPrompts` no longer counts the messages a machine puts into a pane: `Fleet wake`, `attention gate:`, `attention cleared:`, `PARK NOW`, `Parked gate wake:` and `[manager-first]` rows — all carrying turnOrigin "human" and promptSource "typed"/"queued", identical to a typed prompt — and the supervisor round commands `/supervisor:topic-drive`, `/supervisor:goal-drive`, `/supervisor:fleet-drive` and `/supervisor:worker-drive` typed into a manager's pane by the detached sweep gate. Also excluded: the `[Request interrupted by user for tool use]` and `<bash-stdout>` legacy noise rows, and a compact summary row (`isCompactSummary: true`) even when it carries turnOrigin "human". Measured on the 2026-12-31 sample, the W52 count included 60 round commands, 41 fleet wakes, 19 PARK NOW and 1 attention gate line the operator did not type, and the 2026-12-30 day count included 6 `[manager-first]`, 8 `attention gate:`, 1 `Parked gate wake:`, 2 `Fleet wake`, 1 round command, 1 `[Request interrupted by user for tool use]` and 1 compact summary row. The scheduled-wakeup shape of the round commands was already excluded by its turnOrigin "scheduled"; the operator-typed arm commands (`/supervisor:goal-loop` and siblings) stay counted.
 
