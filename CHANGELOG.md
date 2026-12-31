@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.11.1
 
 - fix: `CountOperatorPrompts` no longer counts the housekeeping commands `/vault-cli:prepare-compact`, `/compact`, `/vault-cli:post-compact` and `/reload-plugins`, whoever sent them (operator decision 2026-12-31): the compaction trio attention-controller types after one click on a card and the plugin reload the operator or the supervisor sends are housekeeping, not steering. Both transcript shapes are excluded: a slash-command row naming one of them in its `<command-name>` tag (with and without `turnOrigin`) and a legacy row whose whole text is the bare command. Other commands (`/unblock`, `/ask`, `/effort`, `/vault-cli:work-on-task`, the operator-typed arm commands) and plain sentences that mention a command as text still count. Measured on 2026-12-30 (the 64 sessions of tasks finished that day): 26 of the 92 prompts the v0.10.6 filter counted were these commands, and the new filter counts 66 against a manual count of 66 from the raw transcripts.
 
