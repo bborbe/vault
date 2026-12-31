@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.11.0
 
 - fix: archive cleanup caps how many pages without `completed_date` one run resolves from the git history (`FallbackMaxPagesPerRun`, default 60 in vault-cli via `--max-fallback-pages-per-run`): the exact history walk runs in chunks of 20 literal pathspecs, starts no new chunk after 25 minutes, and the fallback pages not reached — or left by the cap — are counted in the log as `archive fallback deferred to a later run` (unresolved ones as `archive fallback finish unresolved`). The fallback pages are picked with a time-based rotation (the window advances by the cap every hour) and no stored state, so a page that stays live because it is too young or unresolvable does not hold the same slots every run. Right before the move the selected fallback pages (at most the cap) are checked with one `git log --full-history --since=<after_days> --name-only` over their literal pathspecs: a page touched inside the window — also when the content came back to the same blob and on a merged side branch — is dropped from this run and counted as `archive fallback touched in window`. Removes the window diff added in v0.10.5.
 
