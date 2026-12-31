@@ -212,9 +212,9 @@ var _ = Describe("InteractionCounter", func() {
 	})
 
 	// One row per excluded housekeeping command in both transcript shapes (with and
-	// without turnOrigin), plus controls that must still count: other commands the
-	// operator types and a plain sentence. Removing the exclusion makes this spec
-	// fail because the eight excluded rows start counting.
+	// without turnOrigin) and as bare legacy text, plus controls that must still
+	// count: other commands the operator types and plain sentences. Removing the
+	// exclusion makes this spec fail because the twelve excluded rows start counting.
 	It("Excludes the compaction trio and reload-plugins in both transcript shapes", func() {
 		fixture := []string{
 			// counted — other operator commands and plain sentences (6 lines)
