@@ -237,21 +237,57 @@ var operatorPromptRoundCommands = map[string]struct{}{
 // isOperatorPromptRoundCommand reports whether text is a slash-command row
 // naming one of the supervisor round commands.
 func isOperatorPromptRoundCommand(text string) bool {
+	name, ok := operatorPromptCommandName(text)
+	if !ok {
+		return false
+	}
+	_, round := operatorPromptRoundCommands[name]
+	return round
+}
+
+// operatorPromptExcludedCommands are the housekeeping commands that never count
+// as operator prompts, whoever sent them (operator decision 2026-12-31): the
+// compaction trio attention-controller types after one click on a card
+// (/vault-cli:prepare-compact, /compact, /vault-cli:post-compact) and
+// /reload-plugins. Both transcript shapes carry the command name in a
+// <command-name> tag, and the legacy shape also carries the bare command text
+// alone in the message content.
+var operatorPromptExcludedCommands = map[string]struct{}{
+	"/vault-cli:prepare-compact": {},
+	"/compact":                   {},
+	"/vault-cli:post-compact":    {},
+	"/reload-plugins":            {},
+}
+
+// isOperatorPromptExcludedCommand reports whether text is one of the excluded
+// housekeeping commands: a slash-command row naming one of them, or a legacy
+// row whose whole text is the bare command itself.
+func isOperatorPromptExcludedCommand(text string) bool {
+	if name, ok := operatorPromptCommandName(text); ok {
+		_, excluded := operatorPromptExcludedCommands[name]
+		return excluded
+	}
+	_, excluded := operatorPromptExcludedCommands[strings.TrimSpace(text)]
+	return excluded
+}
+
+// operatorPromptCommandName returns the slash-command name carried in the
+// <command-name> tag of a transcript row's text.
+func operatorPromptCommandName(text string) (string, bool) {
 	const (
 		openTag  = "<command-name>"
 		closeTag = "</command-name>"
 	)
 	start := strings.Index(text, openTag)
 	if start < 0 {
-		return false
+		return "", false
 	}
 	rest := text[start+len(openTag):]
 	end := strings.Index(rest, closeTag)
 	if end < 0 {
-		return false
+		return "", false
 	}
-	_, ok := operatorPromptRoundCommands[strings.TrimSpace(rest[:end])]
-	return ok
+	return strings.TrimSpace(rest[:end]), true
 }
 
 // operatorPromptEntry is the subset of a session JSONL line the operator-prompt
@@ -333,6 +369,9 @@ func isOperatorPrompt(entry operatorPromptEntry) bool {
 		return false
 	}
 	if isOperatorPromptRoundCommand(text) {
+		return false
+	}
+	if isOperatorPromptExcludedCommand(text) {
 		return false
 	}
 	legacy := entry.TurnOrigin == "" && entry.PromptSource == ""

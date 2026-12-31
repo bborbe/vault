@@ -124,15 +124,16 @@ var _ = Describe("InteractionCounter", func() {
 
 	It("Counts only operator prompts while the interaction count counts every user turn", func() {
 		operatorPromptFixture := []string{
-			// counted — 7 lines
+			// counted — 6 lines
 			`{"type":"user","message":{"role":"user","content":"fix the flaky test"},"promptSource":"typed"}`,
 			`{"type":"user","message":{"role":"user","content":"also update the docs"},"promptSource":"queued"}`,
 			`{"type":"user","message":{"role":"user","content":"run make test"},"promptSource":"suggestion_accepted"}`,
 			`{"type":"user","message":{"role":"user","content":"check the log"},"turnOrigin":"human"}`,
 			`{"type":"user","message":{"role":"user","content":"legacy typed prompt"}}`,
-			`{"type":"user","message":{"role":"user","content":"<command-name>/compact</command-name>"}}`,
 			`{"type":"user","message":{"role":"user","content":"<command-message>vault-cli:work-on-task</command-message>"}}`,
-			// excluded — 20 type:"user" lines
+			// excluded — 21 type:"user" lines
+			// excluded — housekeeping /compact command (legacy shape, 1 line)
+			`{"type":"user","message":{"role":"user","content":"<command-name>/compact</command-name>"}}`,
 			`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"output"}]}}`,
 			`{"type":"user","toolUseResult":{"stdout":"x"},"message":{"role":"user","content":[{"type":"text","text":"tool output"}]}}`,
 			`{"type":"user","isMeta":true,"message":{"role":"user","content":"injected system prompt"}}`,
@@ -162,9 +163,9 @@ var _ = Describe("InteractionCounter", func() {
 		}
 		writeFixture("s1", operatorPromptFixture...)
 
-		// Only the seven operator-typed prompts count.
-		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(7))
-		// The interaction count is unchanged: every type:"user" line counts (7 + 20).
+		// Only the six operator-typed prompts count.
+		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(6))
+		// The interaction count is unchanged: every type:"user" line counts (6 + 21).
 		Expect(counter.Count(ctx, []string{"s1"})).To(Equal(27))
 
 		// The same guards apply: a missing file and an unsafe id contribute 0.
@@ -177,12 +178,13 @@ var _ = Describe("InteractionCounter", func() {
 	// spec fail because the excluded rows start counting.
 	It("Excludes machine-delivered messages and counts operator-typed prompts", func() {
 		fixture := []string{
-			// counted — operator-typed prompts (6 lines)
+			// counted — operator-typed prompts (5 lines)
 			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"fix the failing test"}}`,
 			`{"type":"user","turnOrigin":"human","promptSource":"queued","message":{"role":"user","content":"and update the docs"}}`,
 			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"legacy typed prompt"}}`,
 			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-name>/vault-cli:work-on-task</command-name>\n<command-args>Some Task</command-args>"}}`,
 			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-name>/supervisor:goal-loop</command-name>\n<command-args>\"Some Goal\" --interval 15m</command-args>"}}`,
+			// excluded — housekeeping /reload-plugins command (1 line)
 			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-name>/reload-plugins</command-name>\n<command-message>reload-plugins</command-message>"}}`,
 			// excluded — machine-delivered wake and attention messages (7 lines)
 			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"Fleet wake: you are idle at the prompt with open work."}}`,
@@ -205,7 +207,41 @@ var _ = Describe("InteractionCounter", func() {
 		}
 		writeFixture("s1", fixture...)
 
-		// Only the six operator-typed prompts count.
+		// Only the five operator-typed prompts count.
+		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(5))
+	})
+
+	// One row per excluded housekeeping command in both transcript shapes (with and
+	// without turnOrigin), plus controls that must still count: other commands the
+	// operator types and a plain sentence. Removing the exclusion makes this spec
+	// fail because the eight excluded rows start counting.
+	It("Excludes the compaction trio and reload-plugins in both transcript shapes", func() {
+		fixture := []string{
+			// counted — other operator commands and plain sentences (6 lines)
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<command-name>/unblock</command-name>\n<command-message>unblock</command-message>"}}`,
+			`{"type":"user","message":{"role":"user","content":"<command-name>/ask</command-name>\n<command-message>ask</command-message>"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<command-name>/effort</command-name>\n<command-message>effort</command-message>"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<command-name>/vault-cli:work-on-task</command-name>\n<command-args>Some Task</command-args>"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"why does the reload-plugins row count twice?"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"/compact the logs please"}}`,
+			// excluded — the four housekeeping commands in both shapes (8 lines)
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<command-message>vault-cli:prepare-compact</command-message>\n<command-name>/vault-cli:prepare-compact</command-name>"}}`,
+			`{"type":"user","message":{"role":"user","content":"<command-message>vault-cli:prepare-compact</command-message>\n<command-name>/vault-cli:prepare-compact</command-name>"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"}}`,
+			`{"type":"user","message":{"role":"user","content":"<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<command-message>vault-cli:post-compact</command-message>\n<command-name>/vault-cli:post-compact</command-name>"}}`,
+			`{"type":"user","message":{"role":"user","content":"<command-message>vault-cli:post-compact</command-message>\n<command-name>/vault-cli:post-compact</command-name>"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<command-name>/reload-plugins</command-name>\n<command-message>reload-plugins</command-message>\n<command-args></command-args>"}}`,
+			`{"type":"user","message":{"role":"user","content":"<command-name>/reload-plugins</command-name>\n<command-message>reload-plugins</command-message>\n<command-args></command-args>"}}`,
+			// excluded — the four housekeeping commands as bare legacy text (4 lines)
+			`{"type":"user","message":{"role":"user","content":"/vault-cli:prepare-compact"}}`,
+			`{"type":"user","message":{"role":"user","content":"/compact"}}`,
+			`{"type":"user","message":{"role":"user","content":"/vault-cli:post-compact"}}`,
+			`{"type":"user","message":{"role":"user","content":"/reload-plugins"}}`,
+		}
+		writeFixture("s1", fixture...)
+
+		// Only the six control rows count.
 		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(6))
 	})
 
