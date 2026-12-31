@@ -238,15 +238,15 @@ var operatorPromptRoundCommands = map[string]struct{}{
 // naming one of the supervisor round commands.
 func isOperatorPromptRoundCommand(text string) bool {
 	const (
-		open  = "<command-name>"
-		close = "</command-name>"
+		openTag  = "<command-name>"
+		closeTag = "</command-name>"
 	)
-	start := strings.Index(text, open)
+	start := strings.Index(text, openTag)
 	if start < 0 {
 		return false
 	}
-	rest := text[start+len(open):]
-	end := strings.Index(rest, close)
+	rest := text[start+len(openTag):]
+	end := strings.Index(rest, closeTag)
 	if end < 0 {
 		return false
 	}
