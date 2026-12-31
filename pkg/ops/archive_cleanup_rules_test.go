@@ -122,17 +122,18 @@ func (f *archiveRulesFixture) push(ctx context.Context) {
 
 func (f *archiveRulesFixture) options() ops.ArchiveCleanupOptions {
 	return ops.ArchiveCleanupOptions{
-		VaultPath:         f.checkoutDir,
-		VaultName:         "test",
-		TasksDir:          "25 Tasks",
-		GoalsDir:          "24 Goals",
-		TopicsDir:         "23 Topics",
-		Enabled:           true,
-		AfterDays:         7,
-		MaxPagesPerCommit: 200,
-		MaxPagesPerRun:    1000,
-		MaxAttempts:       5,
-		CacheRoot:         f.cacheRoot,
+		VaultPath:              f.checkoutDir,
+		VaultName:              "test",
+		TasksDir:               "25 Tasks",
+		GoalsDir:               "24 Goals",
+		TopicsDir:              "23 Topics",
+		Enabled:                true,
+		AfterDays:              7,
+		MaxPagesPerCommit:      200,
+		MaxPagesPerRun:         1000,
+		FallbackMaxPagesPerRun: 1000,
+		MaxAttempts:            5,
+		CacheRoot:              f.cacheRoot,
 	}
 }
 
@@ -839,7 +840,7 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			},
 		)
 
-		It("Archive moves 1000 fallback pages in one window walk plus chunks", func() {
+		It("Archive moves 1000 fallback pages in 50 history walk chunks", func() {
 			f := newArchiveRulesFixture(ctx)
 			const pageCount = 1000
 			openContent := archivePageContent("bulk", "status: in_progress\n")
@@ -862,33 +863,12 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			Expect(result.Moved).To(Equal(pageCount))
 			Expect(result.Pushes).To(BeNumerically("<=", 5))
 
-			revListCalls := 0
-			diffCalls := 0
-			rawCalls := 0
-			catFileAfterLog := 0
-			seenLog := false
-			for _, call := range f.runner.calls {
-				if len(call.args) == 0 {
-					continue
-				}
-				switch call.args[0] {
-				case "rev-list":
-					revListCalls++
-				case "diff":
-					diffCalls++
-				case "log":
-					rawCalls++
-					seenLog = true
-				case "cat-file":
-					if seenLog && len(call.args) >= 2 && call.args[1] == "--batch" {
-						catFileAfterLog++
-					}
-				}
+			chunks := 0
+			for _, call := range archiveGitLogCalls(f.runner.calls) {
+				chunks++
+				Expect(archiveGitLogPaths(call)).To(HaveLen(20))
 			}
-			Expect(revListCalls).To(Equal(1))
-			Expect(diffCalls).To(Equal(1))
-			Expect(rawCalls).To(Equal(pageCount / 20))
-			Expect(catFileAfterLog).To(Equal(pageCount / 20))
+			Expect(chunks).To(Equal(pageCount / 20))
 
 			paths := archiveRemotePaths(ctx, f.remoteDir)
 			archived := 0

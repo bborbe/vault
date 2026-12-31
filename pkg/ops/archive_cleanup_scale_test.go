@@ -101,16 +101,17 @@ var _ = Describe("Archive cleanup scale fixture", func() {
 		}
 		op := ops.NewArchiveCleanupOperation(clock, runner)
 		options := ops.ArchiveCleanupOptions{
-			VaultPath:         checkoutDir,
-			VaultName:         "test",
-			TasksDir:          "Tasks",
-			GoalsDir:          "Goals",
-			Enabled:           true,
-			AfterDays:         7,
-			MaxPagesPerCommit: 200,
-			MaxPagesPerRun:    1000,
-			MaxAttempts:       5,
-			CacheRoot:         cacheRoot,
+			VaultPath:              checkoutDir,
+			VaultName:              "test",
+			TasksDir:               "Tasks",
+			GoalsDir:               "Goals",
+			Enabled:                true,
+			AfterDays:              7,
+			MaxPagesPerCommit:      200,
+			MaxPagesPerRun:         1000,
+			FallbackMaxPagesPerRun: 1000,
+			MaxAttempts:            5,
+			CacheRoot:              cacheRoot,
 		}
 
 		started := time.Now()
@@ -145,25 +146,12 @@ var _ = Describe("Archive cleanup scale fixture", func() {
 		Expect(archived).To(Equal(1000))
 		Expect(live).To(Equal(39000))
 
-		revListCalls := 0
-		diffCalls := 0
-		rawCalls := 0
-		for _, call := range runner.calls {
-			if len(call.args) == 0 {
-				continue
-			}
-			switch call.args[0] {
-			case "rev-list":
-				revListCalls++
-			case "diff":
-				diffCalls++
-			case "log":
-				rawCalls++
-			}
+		chunks := 0
+		for _, call := range archiveGitLogCalls(runner.calls) {
+			chunks++
+			Expect(archiveGitLogPaths(call)).To(HaveLen(20))
 		}
-		Expect(revListCalls).To(Equal(1))
-		Expect(diffCalls).To(Equal(1))
-		Expect(rawCalls).To(Equal(50))
+		Expect(chunks).To(Equal(50))
 
 		line := fmt.Sprintf(
 			"moved=%d pushes=%d attempts=%d",
