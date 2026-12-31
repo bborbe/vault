@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	libtime "github.com/bborbe/time"
 
@@ -18,6 +19,15 @@ import (
 )
 
 //counterfeiter:generate -o ../../mocks/interaction-counter.go --fake-name InteractionCounter . InteractionCounter
+
+// SessionOperatorPrompts is the operator-prompt count for one session id.
+// Missing is true when the session has no transcript on disk; OperatorPrompts is
+// then 0 and must not be read as a count of zero prompts.
+type SessionOperatorPrompts struct {
+	SessionID       string `json:"session_id"`
+	OperatorPrompts int    `json:"operator_prompts"`
+	Missing         bool   `json:"missing"`
+}
 
 // InteractionCounter counts user interactions from a task's recorded Claude session logs.
 type InteractionCounter interface {
@@ -31,9 +41,15 @@ type InteractionCounter interface {
 	// not tool results, not isMeta injections, not non-human turn origins or
 	// non-operator prompt sources, and not one of the known non-prompt text
 	// prefixes (legacy noise, attention-board answers, shell input, rendered prompt
-	// echoes). Missing, unreadable, malformed, or unsafe session ids contribute 0.
-	// It never returns an error and never blocks completion.
+	// echoes), plus the operator's queued_command attachments typed while a
+	// session was working. Missing, unreadable, malformed, or unsafe session ids
+	// contribute 0. It never returns an error and never blocks completion.
 	CountOperatorPrompts(ctx context.Context, sessionIDs []string) int
+
+	// CountOperatorPromptsBySession returns one result per distinct, safe session
+	// id, in the order first seen. A session whose transcript does not exist is
+	// reported with Missing true; an unsafe id is skipped.
+	CountOperatorPromptsBySession(ctx context.Context, sessionIDs []string) []SessionOperatorPrompts
 }
 
 // NewInteractionCounter creates an InteractionCounter that reads session logs under
@@ -65,6 +81,67 @@ func (c *interactionCounter) CountOperatorPrompts(
 	return c.sum(ctx, sessionIDs, countOperatorPromptsInSessionLog)
 }
 
+// CountOperatorPromptsBySession returns one result per distinct, safe session id,
+// in the order first seen. A session whose transcript file does not exist is
+// reported with Missing true, never as a count of 0.
+func (c *interactionCounter) CountOperatorPromptsBySession(
+	ctx context.Context,
+	sessionIDs []string,
+) []SessionOperatorPrompts {
+	results := make([]SessionOperatorPrompts, 0, len(sessionIDs))
+	seen := make(map[string]struct{}, len(sessionIDs))
+	for _, id := range sessionIDs {
+		select {
+		case <-ctx.Done():
+			return results
+		default:
+		}
+		if !isSafeSessionID(id) {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		path, ok := c.sessionLogPath(id)
+		if !ok {
+			results = append(results, SessionOperatorPrompts{SessionID: id, Missing: true})
+			continue
+		}
+		results = append(results, SessionOperatorPrompts{
+			SessionID:       id,
+			OperatorPrompts: countOperatorPromptsInSessionLog(ctx, path),
+		})
+	}
+	return results
+}
+
+// sessionLogPath returns the transcript path for a safe session id: the vault's
+// own project dir first, then any project dir under projectsDir — a session
+// named on a task page can live in another project folder. The second lookup
+// walks the project dir entries directly so a session id can never act as a
+// glob pattern.
+func (c *interactionCounter) sessionLogPath(id string) (string, bool) {
+	own := filepath.Join(c.projectsDir, encodeProjectDir(c.sessionDir), id+".jsonl")
+	if _, err := os.Stat(own); err == nil {
+		return own, true
+	}
+	entries, err := os.ReadDir(c.projectsDir)
+	if err != nil {
+		return "", false
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		path := filepath.Join(c.projectsDir, entry.Name(), id+".jsonl")
+		if _, err := os.Stat(path); err == nil {
+			return path, true
+		}
+	}
+	return "", false
+}
+
 // sum walks the distinct, safe session ids in order and adds one per-file count
 // for each. countFile is either the all-user counter or the operator-prompt
 // counter, so both measures share the same traversal rules.
@@ -88,7 +165,10 @@ func (c *interactionCounter) sum(
 			continue
 		}
 		seen[id] = struct{}{}
-		path := filepath.Join(c.projectsDir, encodeProjectDir(c.sessionDir), id+".jsonl")
+		path, ok := c.sessionLogPath(id)
+		if !ok {
+			continue
+		}
 		total += countFile(ctx, path)
 	}
 	return total
@@ -179,7 +259,6 @@ var operatorPromptSources = map[string]struct{}{
 // markers are deliberately absent: <command-name> and <command-message> rows are
 // operator-typed and count.
 var operatorPromptNoisePrefixes = []string{
-	"<local-command-stdout>",
 	"<local-command-caveat>",
 	"Caveat: The messages below",
 	"This session is being continued",
@@ -187,7 +266,6 @@ var operatorPromptNoisePrefixes = []string{
 	"<task-notification>",
 	"Another Claude session sent a message:",
 	"[Request interrupted by user for tool use]",
-	"<bash-stdout>",
 }
 
 // operatorPromptAlwaysNoisePrefixes are transcript rows that pass every signal
@@ -207,9 +285,20 @@ var operatorPromptNoisePrefixes = []string{
 // wake and the "[manager-first]" wake — carry the same turnOrigin "human",
 // promptSource "typed"/"queued" and origin.kind "human" as a genuine prompt,
 // so the prefix is again the only discriminator.
+//
+// Command output on a modern row (turnOrigin "human", promptSource absent) and
+// the machine-written readiness-gate template ("FIRST STEP — readiness gate")
+// also pass every signal check; measured on 2026-12-30, e5f244bf line 2678 was
+// a <local-command-stdout> "Goal set: …" row and ffd96118 line 13 was the
+// readiness-gate template. Command output is never a prompt, whatever shape the
+// row carries, so the two command-output prefixes moved here from the legacy
+// list.
 var operatorPromptAlwaysNoisePrefixes = []string{
 	"Operator answer, via attention board:",
 	"<bash-input>",
+	"<bash-stdout>",
+	"<local-command-stdout>",
+	"FIRST STEP — readiness gate",
 	"\u276f ",
 	"Fleet wake",
 	"attention gate:",
@@ -290,25 +379,49 @@ func operatorPromptCommandName(text string) (string, bool) {
 	return strings.TrimSpace(rest[:end]), true
 }
 
+// operatorPromptAttachment is the subset of an attachment row the operator-prompt
+// predicate reads. A message the operator types while a session is working is
+// recorded as a queued_command attachment with origin kind "human" and
+// humanTurn true — not as a type:"user" row.
+type operatorPromptAttachment struct {
+	Type   string          `json:"type"`
+	Prompt json.RawMessage `json:"prompt"`
+	Origin struct {
+		Kind string `json:"kind"`
+	} `json:"origin"`
+	HumanTurn bool `json:"humanTurn"`
+}
+
 // operatorPromptEntry is the subset of a session JSONL line the operator-prompt
 // predicate reads. A field left absent decodes to its zero value; ToolUseResult
 // is a RawMessage so presence (including a literal null) is distinguishable.
 type operatorPromptEntry struct {
-	Type             string          `json:"type"`
-	IsMeta           bool            `json:"isMeta"`
-	IsCompactSummary bool            `json:"isCompactSummary"`
-	TurnOrigin       string          `json:"turnOrigin"`
-	PromptSource     string          `json:"promptSource"`
-	ToolUseResult    json.RawMessage `json:"toolUseResult"`
+	Type             string                    `json:"type"`
+	IsMeta           bool                      `json:"isMeta"`
+	IsCompactSummary bool                      `json:"isCompactSummary"`
+	TurnOrigin       string                    `json:"turnOrigin"`
+	PromptSource     string                    `json:"promptSource"`
+	Timestamp        string                    `json:"timestamp"`
+	ToolUseResult    json.RawMessage           `json:"toolUseResult"`
+	Attachment       *operatorPromptAttachment `json:"attachment"`
 	Message          struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 }
 
+// operatorPromptDedupWindow is how far apart a queued_command attachment and a
+// user row carrying the same text may be and still be one message. Measured on
+// the 2026-12-30 sample: the same message appeared as an attachment and a user
+// row 9 s, 70 s, 76 s and 86 s apart, while two separate "approve" messages sat
+// 45 minutes apart.
+const operatorPromptDedupWindow = 5 * time.Minute
+
 // countOperatorPromptsInSessionLog counts the operator-typed prompts in one
-// session JSONL log. A missing, unreadable, or malformed log contributes 0 and
-// never fails; the log is streamed line by line so a very large session never
-// loads fully into memory.
+// session JSONL log: the user prompts the predicate accepts plus the human
+// queued_command attachments, counting a queued message recorded both as an
+// attachment and as a nearby user row once. A missing, unreadable, or malformed
+// log contributes 0 and never fails; the log is streamed line by line so a very
+// large session never loads fully into memory.
 func countOperatorPromptsInSessionLog(ctx context.Context, path string) int {
 	f, err := os.Open(
 		path,
@@ -319,6 +432,8 @@ func countOperatorPromptsInSessionLog(ctx context.Context, path string) int {
 	defer f.Close()
 
 	count := 0
+	pendingQueued := make(map[string][]time.Time)
+	countedUser := make(map[string][]time.Time)
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
@@ -331,14 +446,122 @@ func countOperatorPromptsInSessionLog(ctx context.Context, path string) int {
 		if err := json.Unmarshal(scanner.Bytes(), &entry); err != nil {
 			continue
 		}
-		if entry.Type != "user" {
-			continue
-		}
-		if isOperatorPrompt(entry) {
+		switch entry.Type {
+		case "user":
+			if !isOperatorPrompt(entry) {
+				continue
+			}
+			text, _ := operatorPromptText(entry.Message.Content)
+			text = strings.TrimSpace(text)
+			ts := parseOperatorPromptTimestamp(entry.Timestamp)
+			if consumeQueuedPrompt(pendingQueued, text, ts) {
+				continue
+			}
 			count++
+			countedUser[text] = append(countedUser[text], ts)
+		case "attachment":
+			if !isOperatorPromptAttachment(entry) {
+				continue
+			}
+			text := operatorPromptAttachmentText(entry.Attachment)
+			ts := parseOperatorPromptTimestamp(entry.Timestamp)
+			if hasNearbyUserPrompt(countedUser, text, ts) {
+				continue
+			}
+			count++
+			pendingQueued[text] = append(pendingQueued[text], ts)
 		}
 	}
 	return count
+}
+
+// isOperatorPromptAttachment reports whether an attachment row is a prompt the
+// operator typed while the session was working: a queued_command attachment with
+// origin kind "human" and humanTurn true, applying the same noise and command
+// rules as a user prompt.
+func isOperatorPromptAttachment(entry operatorPromptEntry) bool {
+	attachment := entry.Attachment
+	if attachment == nil || attachment.Type != "queued_command" {
+		return false
+	}
+	if attachment.Origin.Kind != "human" || !attachment.HumanTurn {
+		return false
+	}
+	text, hasToolResult := operatorPromptText(attachment.Prompt)
+	if hasToolResult {
+		return false
+	}
+	if hasOperatorPromptNoisePrefix(text, operatorPromptAlwaysNoisePrefixes) {
+		return false
+	}
+	if isOperatorPromptRoundCommand(text) {
+		return false
+	}
+	if isOperatorPromptExcludedCommand(text) {
+		return false
+	}
+	return true
+}
+
+// operatorPromptAttachmentText returns the trimmed text of a queued_command
+// attachment's prompt.
+func operatorPromptAttachmentText(attachment *operatorPromptAttachment) string {
+	if attachment == nil {
+		return ""
+	}
+	text, _ := operatorPromptText(attachment.Prompt)
+	return strings.TrimSpace(text)
+}
+
+// parseOperatorPromptTimestamp parses a row timestamp; an absent or malformed
+// timestamp returns the zero time.
+func parseOperatorPromptTimestamp(raw string) time.Time {
+	if raw == "" {
+		return time.Time{}
+	}
+	ts, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		return time.Time{}
+	}
+	return ts
+}
+
+// withinOperatorPromptDedupWindow reports whether two row timestamps are close
+// enough to be the same message. Two zero timestamps match (text-only fallback);
+// one zero and one set do not.
+func withinOperatorPromptDedupWindow(a, b time.Time) bool {
+	if a.IsZero() || b.IsZero() {
+		return a.IsZero() && b.IsZero()
+	}
+	diff := a.Sub(b)
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff <= operatorPromptDedupWindow
+}
+
+// consumeQueuedPrompt removes and reports whether a counted queued_command
+// attachment with the same text sits within the dedup window of ts.
+func consumeQueuedPrompt(pending map[string][]time.Time, text string, ts time.Time) bool {
+	for i, queuedTS := range pending[text] {
+		if !withinOperatorPromptDedupWindow(queuedTS, ts) {
+			continue
+		}
+		pending[text] = append(pending[text][:i], pending[text][i+1:]...)
+		return true
+	}
+	return false
+}
+
+// hasNearbyUserPrompt reports whether a counted user prompt with the same text
+// sits within the dedup window of ts.
+func hasNearbyUserPrompt(counted map[string][]time.Time, text string, ts time.Time) bool {
+	for _, userTS := range counted[text] {
+		if withinOperatorPromptDedupWindow(userTS, ts) {
+			return true
+		}
+	}
+	return false
 }
 
 // isOperatorPrompt reports whether one type:"user" entry is a prompt the

@@ -245,13 +245,102 @@ var _ = Describe("InteractionCounter", func() {
 		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(6))
 	})
 
-	// This spec locks the deliberate split between the two prefix lists: a legacy
-	// noise prefix must not be blanket-widened onto modern rows.
-	It("Counts a modern row carrying a legacy-only noise prefix", func() {
+	// One row per excluded message kind: command output and the readiness-gate
+	// template on modern rows are not prompts, while a modern row carrying a
+	// legacy-only noise prefix still counts (the split between the two lists).
+	It("Excludes command output and the readiness-gate template on modern rows", func() {
+		fixture := []string{
+			// counted — operator-typed prompts (2 lines)
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"fix the failing test"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<local-command-caveat>caveat</local-command-caveat>"}}`,
+			// excluded — command output on a modern row (2 lines)
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<local-command-stdout>Goal set: Task \"Some Task\" is finished.</local-command-stdout>"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<bash-stdout>(Bash completed with no output)</bash-stdout>"}}`,
+			// excluded — machine-written readiness-gate template (1 line)
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"FIRST STEP — readiness gate, before any other tool call, including the command below.\n\nRun Agent(subagent_type='vault-cli:task-auditor', description='Readiness: <task>') on this task and read its READINESS: <score>/10 line."}}`,
+		}
+		writeFixture("s1", fixture...)
+		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(2))
+	})
+
+	// One row per queued_command attachment kind: a human queued message typed
+	// while the session is working counts, the same noise and command rules apply,
+	// and the other origins and shapes stay out.
+	It("Counts human queued_command attachments as operator prompts", func() {
+		fixture := []string{
+			// counted — human queued prompt (1 line)
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"use subagents","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true,"timestamp":"2026-12-30T10:38:54.075Z"}}`,
+			// excluded — other origins and shapes (3 lines)
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"peer message","origin":{"kind":"peer"},"commandMode":"prompt"}}`,
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"task notification","origin":{"kind":"task-notification"},"commandMode":"task-notification"}}`,
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"no humanTurn","origin":{"kind":"human"},"commandMode":"prompt"}}`,
+			// excluded — machine text with origin human (3 lines)
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"attention gate: 0123456789abcdef (Some Task Title)","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"Operator answer, via attention board: approve: /x","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"Parked gate wake: a permission gate is parked for a worker you spawned.","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
+			// excluded — housekeeping and round commands (2 lines)
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"<command-name>/reload-plugins</command-name>","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"<command-name>/supervisor:goal-drive</command-name>","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
+			// excluded — another attachment type (1 line)
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"hook_success","prompt":"not a queued command","origin":{"kind":"human"},"humanTurn":true}}`,
+		}
+		writeFixture("s1", fixture...)
+		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(1))
+	})
+
+	// A queued message is recorded twice when the transcript carries both the
+	// queued_command attachment and a user row with the same text nearby; the
+	// message counts once. The same text far apart is two separate messages.
+	It("Counts a queued_command and its nearby user row once", func() {
 		writeFixture(
 			"s1",
-			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"<local-command-stdout>Compacted</local-command-stdout>"}}`,
+			// attachment then the user row 9 seconds later — one message
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"we should first generate a nice sound","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
+			`{"type":"user","timestamp":"2026-12-30T10:39:03.000Z","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"we should first generate a nice sound"}}`,
+			// user row then the attachment 70 seconds later — one message
+			`{"type":"user","timestamp":"2026-12-30T11:02:00.420Z","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"check the blocked rows"}}`,
+			`{"type":"attachment","timestamp":"2026-12-30T11:03:10.660Z","attachment":{"type":"queued_command","prompt":"check the blocked rows","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
+			// the same text 45 minutes apart — two separate messages
+			`{"type":"user","timestamp":"2026-12-30T09:17:11.314Z","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"approve"}}`,
+			`{"type":"attachment","timestamp":"2026-12-30T10:02:10.745Z","attachment":{"type":"queued_command","prompt":"approve","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
 		)
-		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(1))
+		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(4))
+	})
+
+	// CountOperatorPromptsBySession returns one result per distinct session id and
+	// reports a missing transcript as missing, not as 0.
+	It("Reports operator prompts per session and names a missing transcript", func() {
+		writeFixture(
+			"s1",
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"fix the failing test"}}`,
+			`{"type":"attachment","timestamp":"2026-12-30T10:38:54.075Z","attachment":{"type":"queued_command","prompt":"use subagents","origin":{"kind":"human"},"commandMode":"prompt","humanTurn":true}}`,
+		)
+		results := counter.CountOperatorPromptsBySession(ctx, []string{"s1", "missing", "s1"})
+		Expect(results).To(Equal([]ops.SessionOperatorPrompts{
+			{SessionID: "s1", OperatorPrompts: 2, Missing: false},
+			{SessionID: "missing", OperatorPrompts: 0, Missing: true},
+		}))
+	})
+
+	// A session named on a task page can live in another project folder; when
+	// the vault's own folder does not hold the transcript, any project dir under
+	// the projects dir is searched.
+	It("Finds a session transcript in another project folder", func() {
+		otherDir := filepath.Join(projectsDir, "-Users-bborbe-other-vault")
+		Expect(os.MkdirAll(otherDir, 0o750)).To(Succeed())
+		Expect(os.WriteFile(
+			filepath.Join(otherDir, "other.jsonl"),
+			[]byte(
+				`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"fix the failing test"}}`+"\n",
+			),
+			0o600,
+		)).To(Succeed())
+
+		Expect(counter.CountOperatorPrompts(ctx, []string{"other"})).To(Equal(1))
+		Expect(
+			counter.CountOperatorPromptsBySession(ctx, []string{"other"}),
+		).To(Equal([]ops.SessionOperatorPrompts{
+			{SessionID: "other", OperatorPrompts: 1, Missing: false},
+		}))
 	})
 })
