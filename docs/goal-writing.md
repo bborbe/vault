@@ -135,6 +135,8 @@ priority: 3                                      # optional, 1-3
 category: <domain>                               # optional
 timeline: 2026-MM-DD to 2026-MM-DD               # optional, ≤ 4 weeks for tactical goals
 objective: "[[Parent Objective]]"                # optional
+objectives:                                      # optional
+  - "[[Parent Objective]]"
 themes:                                          # optional
   - "[[Parent Theme]]"
 blocked_by:                                      # optional — dependencies; unblocks when all complete

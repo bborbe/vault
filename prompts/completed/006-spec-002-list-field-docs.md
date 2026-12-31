@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [002-list-field-operations]
+summary: 'Updated task, goal, and goals-and-topics docs with the new list fields and added a list field changelog entry under ## Unreleased; make precommit passes.'
+execution_id: 15fc93f4-c1f0-5d63-a228-653762054ba5-exec-006-spec-002-list-field-docs
+dark-factory-version: dev
 created: "2026-12-31T12:40:00Z"
 queued: "2026-12-31T12:17:06Z"
+started: "2026-12-31T12:39:52Z"
+completed: "2026-12-31T12:41:46Z"
 branch: dark-factory/list-field-operations
 task: 15fc93f4-c1f0-5d63-a228-653762054ba5
 ---
