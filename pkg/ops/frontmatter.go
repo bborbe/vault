@@ -100,12 +100,10 @@ func (o *frontmatterSetOperation) Execute(
 		return errors.Wrap(ctx, err, "find task")
 	}
 
-	// Refuse a non-empty blocked_by before anything is mutated: `set` has no
-	// list form for this field, and writing the scalar would record a dependency
-	// every reader discards. Nothing below runs on this path, so the file stays
-	// byte-identical. --force does not bypass this — it is scoped to the phase
-	// guard, and the refusal is deliberately absolute (spec 050 Non-goal).
-	if err := blockedBySetRefusal(ctx, "task", taskName, key, value); err != nil {
+	// Refuse blocked_by, non-empty topics and populated lists before anything is
+	// mutated; nothing below runs on these paths, so the file stays byte-identical,
+	// and --force does not bypass them (spec 050 Non-goal).
+	if err := taskSetListRefusals(ctx, task, taskName, key, value); err != nil {
 		return err
 	}
 
@@ -138,24 +136,12 @@ func (o *frontmatterSetOperation) Execute(
 		return err
 	}
 
-	// Flag provenance is composed onto the same map as the flag itself, so the
-	// single WriteTask below persists all three keys together and no reader can
-	// observe a flag without its writer. The refusal for a blank actor leaves the
-	// file byte-identical because it runs before any mutation. The status
-	// promotion is composed onto the same map too, so it lands in that same write.
-	if key == "flag" {
-		if err := writeFlagProvenance(
-			ctx, &task.FrontmatterMap,
-			value, actor, "task", taskName, o.currentDateTime,
-		); err != nil {
-			return err
-		}
-		promoteStatusOnFlag(&task.FrontmatterMap, value)
+	// Compose flag provenance and status promotion onto the same map as the flag.
+	if err := o.applyFlagProvenance(ctx, task, key, value, actor, taskName); err != nil {
+		return err
 	}
 
-	// Read the assignee before the mutation. `task set <task> assignee ""` leaves
-	// the key present and empty, so a read taken after the write can no longer
-	// tell a cleared assignee from one that was never set.
+	// Read the assignee before the mutation; set assignee "" keeps the key present and empty.
 	previousAssignee := task.Assignee()
 
 	// The displaced owner must be appended before SetField overwrites it, so the
@@ -205,6 +191,27 @@ func (o *frontmatterSetOperation) Execute(
 		o.tasksDir,
 	)
 
+	return nil
+}
+
+// applyFlagProvenance composes flag provenance and status promotion onto the
+// task map, so the single WriteTask persists all keys together. A blank actor
+// is refused before any mutation, leaving the file byte-identical.
+func (o *frontmatterSetOperation) applyFlagProvenance(
+	ctx context.Context,
+	task *domain.Task,
+	key, value, actor, taskName string,
+) error {
+	if key != "flag" {
+		return nil
+	}
+	if err := writeFlagProvenance(
+		ctx, &task.FrontmatterMap,
+		value, actor, "task", taskName, o.currentDateTime,
+	); err != nil {
+		return err
+	}
+	promoteStatusOnFlag(&task.FrontmatterMap, value)
 	return nil
 }
 

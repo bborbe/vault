@@ -42,7 +42,12 @@ type LogMoveResult struct {
 // LogMoveOperation moves dated entries out of a page's # Progress section
 // into the page's log file.
 type LogMoveOperation interface {
-	Execute(ctx context.Context, vault *config.Vault, dryRun bool, pages ...string) (LogMoveResult, error)
+	Execute(
+		ctx context.Context,
+		vault *config.Vault,
+		dryRun bool,
+		pages ...string,
+	) (LogMoveResult, error)
 }
 
 // LogPageStore reads and writes raw page files. Production uses os.ReadFile

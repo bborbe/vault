@@ -87,6 +87,9 @@ func (f ObjectiveFrontmatter) TargetDate() *libtime.DateOrDateTime {
 // Tags reads "tags" key via GetStringSlice.
 func (f ObjectiveFrontmatter) Tags() []string { return f.GetStringSlice("tags") }
 
+// Themes reads "themes" key via GetStringSlice.
+func (f ObjectiveFrontmatter) Themes() []string { return f.GetStringSlice("themes") }
+
 // Completed reads "completed" key as *libtime.Date.
 func (f ObjectiveFrontmatter) Completed() *libtime.Date {
 	v := f.Get("completed")
@@ -160,6 +163,15 @@ func (f *ObjectiveFrontmatter) SetTags(v []string) {
 		return
 	}
 	f.Set("tags", stringSliceToAny(v))
+}
+
+// SetThemes stores themes in the map. Deletes the key if v is nil or empty.
+func (f *ObjectiveFrontmatter) SetThemes(v []string) {
+	if len(v) == 0 {
+		f.Delete("themes")
+		return
+	}
+	f.Set("themes", stringSliceToAny(v))
 }
 
 // SetCompleted stores the completed date in the map. Deletes key if d is nil.

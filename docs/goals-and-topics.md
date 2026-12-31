@@ -17,6 +17,7 @@ A goal is a deliverable that takes weeks to months and breaks down into at most 
 | `category` | Domain category of the goal. |
 | `timeline` | Optional date range for a tactical goal. |
 | `objective` | Optional parent objective link. |
+| `objectives` | Optional list of parent objective links. |
 | `themes` | Optional list of parent theme links. |
 | `topics` | List of topic names this goal belongs to. |
 | `blocked_by` | List of goal names this goal cannot start before. |
@@ -49,6 +50,7 @@ A topic is a domain container that groups goals. Its page carries `page_type: to
 | `page_type` | Page kind marker; `topic` for a topic page. |
 | `phase` | Approval and planning phase, the same vocabulary as a task's. |
 | `priority` | Priority number. |
+| `themes` | Optional list of parent theme links. |
 | `assignee` | Who holds the baton for the topic. |
 | `running` | Whether a session should be alive on this page. |
 | `claude_session_id` | Session serving this topic. |

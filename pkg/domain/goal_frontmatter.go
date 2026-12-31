@@ -119,6 +119,12 @@ func (f GoalFrontmatter) Tags() []string { return f.GetStringSlice("tags") }
 // relation the completion cascade walks; each entry may be a wikilink.
 func (f GoalFrontmatter) Topics() []string { return f.GetStringSlice("topics") }
 
+// Themes reads "themes" key via GetStringSlice.
+func (f GoalFrontmatter) Themes() []string { return f.GetStringSlice("themes") }
+
+// Objectives reads "objectives" key via GetStringSlice.
+func (f GoalFrontmatter) Objectives() []string { return f.GetStringSlice("objectives") }
+
 // BlockedBy reads the "blocked_by" key as a list of blocker names.
 // Only a YAML list is accepted (plain names or [[wikilinks]]); a scalar value
 // is malformed and reads as an empty list, so malformed data never blocks.
@@ -284,6 +290,24 @@ func (f *GoalFrontmatter) SetTopics(v []string) {
 		return
 	}
 	f.Set("topics", stringSliceToAny(v))
+}
+
+// SetThemes stores themes in the map. Deletes the key if v is nil or empty.
+func (f *GoalFrontmatter) SetThemes(v []string) {
+	if len(v) == 0 {
+		f.Delete("themes")
+		return
+	}
+	f.Set("themes", stringSliceToAny(v))
+}
+
+// SetObjectives stores objectives in the map. Deletes the key if v is nil or empty.
+func (f *GoalFrontmatter) SetObjectives(v []string) {
+	if len(v) == 0 {
+		f.Delete("objectives")
+		return
+	}
+	f.Set("objectives", stringSliceToAny(v))
 }
 
 // SetCompleted stores the completed date in the map. Deletes key if d is nil.

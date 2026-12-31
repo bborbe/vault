@@ -43,6 +43,15 @@ func (f TaskFrontmatter) PageType() string { return f.GetString("page_type") }
 // Goals reads "goals" key via GetStringSlice.
 func (f TaskFrontmatter) Goals() []string { return f.GetStringSlice("goals") }
 
+// Themes reads "themes" key via GetStringSlice.
+func (f TaskFrontmatter) Themes() []string { return f.GetStringSlice("themes") }
+
+// Objectives reads "objectives" key via GetStringSlice.
+func (f TaskFrontmatter) Objectives() []string { return f.GetStringSlice("objectives") }
+
+// Topics reads "topics" key via GetStringSlice.
+func (f TaskFrontmatter) Topics() []string { return f.GetStringSlice("topics") }
+
 // BlockedBy reads the "blocked_by" key as a list of blocker names.
 // Only a YAML list is accepted (plain names or [[wikilinks]]); a scalar value
 // is malformed and reads as an empty list, so malformed data never blocks.
@@ -242,6 +251,33 @@ func (f *TaskFrontmatter) SetGoals(v []string) {
 		return
 	}
 	f.Set("goals", stringSliceToAny(v))
+}
+
+// SetThemes stores themes in the map. Deletes the key if v is nil or empty.
+func (f *TaskFrontmatter) SetThemes(v []string) {
+	if len(v) == 0 {
+		f.Delete("themes")
+		return
+	}
+	f.Set("themes", stringSliceToAny(v))
+}
+
+// SetObjectives stores objectives in the map. Deletes the key if v is nil or empty.
+func (f *TaskFrontmatter) SetObjectives(v []string) {
+	if len(v) == 0 {
+		f.Delete("objectives")
+		return
+	}
+	f.Set("objectives", stringSliceToAny(v))
+}
+
+// SetTopics stores topics in the map. Deletes the key if v is nil or empty.
+func (f *TaskFrontmatter) SetTopics(v []string) {
+	if len(v) == 0 {
+		f.Delete("topics")
+		return
+	}
+	f.Set("topics", stringSliceToAny(v))
 }
 
 // SetAssignee stores the assignee in the map.

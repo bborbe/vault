@@ -28,6 +28,9 @@ func NewTopicFrontmatter(data map[string]any) TopicFrontmatter {
 // Tags reads "tags" key via GetStringSlice.
 func (f TopicFrontmatter) Tags() []string { return f.GetStringSlice("tags") }
 
+// Themes reads "themes" key via GetStringSlice.
+func (f TopicFrontmatter) Themes() []string { return f.GetStringSlice("themes") }
+
 // Running reads the "running" key via GetBool coercion. True means "a session
 // should be alive on this page": Start sets it, Stop clears it, and the tick
 // reopens a row carrying it that has no live session.
@@ -50,6 +53,15 @@ func (f *TopicFrontmatter) SetTags(v []string) {
 		return
 	}
 	f.Set("tags", stringSliceToAny(v))
+}
+
+// SetThemes stores themes in the map. Deletes the key if v is nil or empty.
+func (f *TopicFrontmatter) SetThemes(v []string) {
+	if len(v) == 0 {
+		f.Delete("themes")
+		return
+	}
+	f.Set("themes", stringSliceToAny(v))
 }
 
 // DeferDate reads "defer_date" key as *libtime.DateOrDateTime.
