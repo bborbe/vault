@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.12.0
 
 - fix: `CountOperatorPrompts` now counts the operator's `queued_command` attachments — a message typed while a session is working is recorded as `type: "attachment"` with `attachment.type: "queued_command"`, `origin.kind: "human"`, `humanTurn: true`, not as a `type: "user"` row — with the same noise and command rules, and counts a queued message recorded both as an attachment and as a nearby user row (within 5 minutes) once. Also excludes two false counted rows: command output on a modern row (`<local-command-stdout>` and `<bash-stdout>` moved to the always-noise list) and the machine-written `FIRST STEP — readiness gate` template. Adds `CountOperatorPromptsBySession`, which returns one count per session and reports a missing transcript as `Missing: true` instead of 0. Measured on 2026-12-30 (the 64 sessions of tasks finished that day): the v0.11.1 filter counted 66, of which 2 were false rows, and missed 29 human `queued_command` prompts; the new filter counts 93. The v0.11.1 note's "manual count of 66" repeated the filter's own rules and is superseded.
 
