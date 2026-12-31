@@ -186,6 +186,8 @@ var operatorPromptNoisePrefixes = []string{
 	"[Request interrupted by user]",
 	"<task-notification>",
 	"Another Claude session sent a message:",
+	"[Request interrupted by user for tool use]",
+	"<bash-stdout>",
 }
 
 // operatorPromptAlwaysNoisePrefixes are transcript rows that pass every signal
@@ -198,22 +200,71 @@ var operatorPromptNoisePrefixes = []string{
 // distinguishes them from a genuine prompt, so the text prefix is the only
 // discriminator. Shell input rows were legacy in the same sample; the prefix is
 // listed here so a modern row carrying it is excluded too.
+//
+// Measured on the 2026-12-31 sample, the messages a machine puts into a pane —
+// the attention watcher's "attention gate:" and "attention cleared:" lines, the
+// idle nudge's "Fleet wake", the "PARK NOW" prompt, the "Parked gate wake:"
+// wake and the "[manager-first]" wake — carry the same turnOrigin "human",
+// promptSource "typed"/"queued" and origin.kind "human" as a genuine prompt,
+// so the prefix is again the only discriminator.
 var operatorPromptAlwaysNoisePrefixes = []string{
 	"Operator answer, via attention board:",
 	"<bash-input>",
 	"\u276f ",
+	"Fleet wake",
+	"attention gate:",
+	"attention cleared:",
+	"PARK NOW",
+	"Parked gate wake:",
+	"[manager-first]",
+}
+
+// operatorPromptRoundCommands are the supervisor round commands a detached
+// sweep gate types into a manager's pane. Measured on the 2026-12-31 sample, a
+// round-command row carries <command-name>/supervisor:goal-drive</command-name>
+// with turnOrigin "human" and origin.kind "human" — identical to a slash
+// command the operator typed — so the command name is the only discriminator.
+// The scheduled wakeup shape of the same commands is already excluded by its
+// turnOrigin "scheduled"; the arm commands (/supervisor:goal-loop and siblings)
+// are operator-typed and stay counted.
+var operatorPromptRoundCommands = map[string]struct{}{
+	"/supervisor:topic-drive":  {},
+	"/supervisor:goal-drive":   {},
+	"/supervisor:fleet-drive":  {},
+	"/supervisor:worker-drive": {},
+}
+
+// isOperatorPromptRoundCommand reports whether text is a slash-command row
+// naming one of the supervisor round commands.
+func isOperatorPromptRoundCommand(text string) bool {
+	const (
+		openTag  = "<command-name>"
+		closeTag = "</command-name>"
+	)
+	start := strings.Index(text, openTag)
+	if start < 0 {
+		return false
+	}
+	rest := text[start+len(openTag):]
+	end := strings.Index(rest, closeTag)
+	if end < 0 {
+		return false
+	}
+	_, ok := operatorPromptRoundCommands[strings.TrimSpace(rest[:end])]
+	return ok
 }
 
 // operatorPromptEntry is the subset of a session JSONL line the operator-prompt
 // predicate reads. A field left absent decodes to its zero value; ToolUseResult
 // is a RawMessage so presence (including a literal null) is distinguishable.
 type operatorPromptEntry struct {
-	Type          string          `json:"type"`
-	IsMeta        bool            `json:"isMeta"`
-	TurnOrigin    string          `json:"turnOrigin"`
-	PromptSource  string          `json:"promptSource"`
-	ToolUseResult json.RawMessage `json:"toolUseResult"`
-	Message       struct {
+	Type             string          `json:"type"`
+	IsMeta           bool            `json:"isMeta"`
+	IsCompactSummary bool            `json:"isCompactSummary"`
+	TurnOrigin       string          `json:"turnOrigin"`
+	PromptSource     string          `json:"promptSource"`
+	ToolUseResult    json.RawMessage `json:"toolUseResult"`
+	Message          struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 }
@@ -267,6 +318,9 @@ func isOperatorPrompt(entry operatorPromptEntry) bool {
 	if entry.IsMeta {
 		return false
 	}
+	if entry.IsCompactSummary {
+		return false
+	}
 	if entry.TurnOrigin != "" && entry.TurnOrigin != "human" {
 		return false
 	}
@@ -276,6 +330,9 @@ func isOperatorPrompt(entry operatorPromptEntry) bool {
 		}
 	}
 	if hasOperatorPromptNoisePrefix(text, operatorPromptAlwaysNoisePrefixes) {
+		return false
+	}
+	if isOperatorPromptRoundCommand(text) {
 		return false
 	}
 	legacy := entry.TurnOrigin == "" && entry.PromptSource == ""

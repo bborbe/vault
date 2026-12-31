@@ -172,6 +172,43 @@ var _ = Describe("InteractionCounter", func() {
 		Expect(counter.CountOperatorPrompts(ctx, []string{"../x"})).To(Equal(0))
 	})
 
+	// One row per message kind: machine-delivered messages are not counted and
+	// operator-typed prompts are. Removing the machine-message filter makes this
+	// spec fail because the excluded rows start counting.
+	It("Excludes machine-delivered messages and counts operator-typed prompts", func() {
+		fixture := []string{
+			// counted — operator-typed prompts (6 lines)
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"fix the failing test"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"queued","message":{"role":"user","content":"and update the docs"}}`,
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"legacy typed prompt"}}`,
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-name>/vault-cli:work-on-task</command-name>\n<command-args>Some Task</command-args>"}}`,
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-name>/supervisor:goal-loop</command-name>\n<command-args>\"Some Goal\" --interval 15m</command-args>"}}`,
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-name>/reload-plugins</command-name>\n<command-message>reload-plugins</command-message>"}}`,
+			// excluded — machine-delivered wake and attention messages (7 lines)
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"Fleet wake: you are idle at the prompt with open work."}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"attention gate: 0123456789abcdef (Some Task Title)"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"queued","message":{"role":"user","content":"attention cleared: 0123456789abcdef"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"PARK NOW\n\n<pasted_content id=\"abc\">you have sat idle</pasted_content>"}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"Parked gate wake: a permission gate is parked for a worker you spawned."}}`,
+			`{"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"[manager-first] manager-live:fleet: Session abcd1234 finished its work."}}`,
+			// excluded — supervisor round commands typed into a manager's pane (5 lines)
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-message>supervisor:goal-drive</command-message>\n<command-name>/supervisor:goal-drive</command-name>\n<command-args>\"Some Goal\" --interval 15m</command-args>"}}`,
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-message>supervisor:topic-drive</command-message>\n<command-name>/supervisor:topic-drive</command-name>\n<command-args>\"Some Topic\" --interval 15m</command-args>"}}`,
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-message>supervisor:fleet-drive</command-message>\n<command-name>/supervisor:fleet-drive</command-name>\n<command-args>--interval 15m</command-args>"}}`,
+			`{"type":"user","turnOrigin":"human","message":{"role":"user","content":"<command-message>supervisor:worker-drive</command-message>\n<command-name>/supervisor:worker-drive</command-name>"}}`,
+			`{"type":"user","turnOrigin":"scheduled","message":{"role":"user","content":"<command-message>supervisor:topic-drive</command-message>\n<command-name>/supervisor:topic-drive</command-name>\n<command-args>\"Some Topic\" --interval 15m</command-args>"}}`,
+			// excluded — legacy transcript noise (2 lines)
+			`{"type":"user","message":{"role":"user","content":"[Request interrupted by user for tool use]"}}`,
+			`{"type":"user","message":{"role":"user","content":"<bash-stdout>(Bash completed with no output)</bash-stdout>"}}`,
+			// excluded — compact summary injected into the session (1 line)
+			`{"type":"user","turnOrigin":"human","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued from a previous conversation."}}`,
+		}
+		writeFixture("s1", fixture...)
+
+		// Only the six operator-typed prompts count.
+		Expect(counter.CountOperatorPrompts(ctx, []string{"s1"})).To(Equal(6))
+	})
+
 	// This spec locks the deliberate split between the two prefix lists: a legacy
 	// noise prefix must not be blanket-widened onto modern rows.
 	It("Counts a modern row carrying a legacy-only noise prefix", func() {
