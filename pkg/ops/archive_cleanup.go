@@ -89,7 +89,10 @@ func (r *execArchiveGitRunner) Run(
 		[]string{"-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"},
 		args...,
 	)
-	cmd := exec.CommandContext(ctx, "git", gitArgs...) //#nosec G204 -- literal argv, never a shell
+	cmd := exec.CommandContext(
+		ctx,
+		"git",
+		gitArgs...) //#nosec G204,G702 -- literal argv, never a shell
 	cmd.Dir = dir
 	cmd.Env = append(archiveCleanGitEnv(os.Environ()), env...)
 	if stdin != nil {
@@ -149,7 +152,11 @@ type ArchiveCleanupOptions struct {
 	DryRun            bool
 	MaxPagesPerCommit int
 	MaxPagesPerRun    int
-	MaxAttempts       int
+	// FallbackMaxPagesPerRun caps how many pages without completed_date one
+	// run resolves from the git history (the slow walk). The rest wait for a
+	// later run and are counted in the log.
+	FallbackMaxPagesPerRun int
+	MaxAttempts            int
 	// CacheRoot is the base archive cache directory; the cache clone lives at
 	// <CacheRoot>/<VaultName>. Empty means the default base:
 	// $XDG_CACHE_HOME/vault-cli/archive when XDG_CACHE_HOME is non-empty,
@@ -305,6 +312,9 @@ func validateArchiveCleanupOptions(
 	}
 	if options.MaxPagesPerRun < 1 {
 		return errors.Errorf(ctx, "--max-pages-per-run must be at least 1")
+	}
+	if options.FallbackMaxPagesPerRun < 1 {
+		return errors.Errorf(ctx, "--max-fallback-pages-per-run must be at least 1")
 	}
 	if options.MaxAttempts < 1 {
 		return errors.Errorf(ctx, "--max-attempts must be at least 1")

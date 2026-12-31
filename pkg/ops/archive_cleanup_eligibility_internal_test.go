@@ -9,57 +9,115 @@ import (
 	"fmt"
 	"time"
 
+	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("Archive history pathspec", func() {
-	It("Archive history pathspec lists the paths literally when there are few", func() {
-		pathSet := map[string]struct{}{
-			"25 Tasks/b.md":       {},
-			"25 Tasks/a [WIP].md": {},
+var _ = Describe("Archive fallback batch rotation", func() {
+	It("Archive rotates the fallback window by cap each hour", func() {
+		candidates := make([]string, 0, 70)
+		for i := 0; i < 70; i++ {
+			candidates = append(candidates, fmt.Sprintf("25 Tasks/page-%02d.md", i))
 		}
-		Expect(archiveHistoryPathspec("25 Tasks", pathSet)).To(Equal([]string{
-			":(literal)25 Tasks/a [WIP].md",
-			":(literal)25 Tasks/b.md",
-		}))
+		start := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+		first, deferred := selectArchiveFallbackBatch(candidates, 60, start)
+		Expect(first).To(HaveLen(60))
+		Expect(deferred).To(Equal(10))
+		second, _ := selectArchiveFallbackBatch(candidates, 60, start.Add(time.Hour))
+		seen := map[string]bool{}
+		for _, page := range first {
+			seen[page] = true
+		}
+		newly := 0
+		for _, page := range second {
+			if !seen[page] {
+				newly++
+			}
+		}
+		Expect(newly).To(Equal(10))
 	})
 
-	It("Archive history pathspec falls back to the tasks directory above the limit", func() {
-		pathSet := make(map[string]struct{}, archiveHistoryPathspecLimit+1)
-		for i := 0; i <= archiveHistoryPathspecLimit; i++ {
-			pathSet[fmt.Sprintf("25 Tasks/page-%02d.md", i)] = struct{}{}
+	It("Archive gives pages behind more than cap stuck pages their turn", func() {
+		candidates := make([]string, 0, 65)
+		for i := 0; i < 65; i++ {
+			candidates = append(candidates, fmt.Sprintf("25 Tasks/page-%02d.md", i))
 		}
-		Expect(archiveHistoryPathspec("25 Tasks", pathSet)).To(Equal([]string{
-			":(literal)25 Tasks",
-		}))
-	})
-
-	It("Archive history pathspec lists every path at the limit", func() {
-		pathSet := make(map[string]struct{}, archiveHistoryPathspecLimit)
-		for i := 0; i < archiveHistoryPathspecLimit; i++ {
-			pathSet[fmt.Sprintf("25 Tasks/page-%02d.md", i)] = struct{}{}
+		start := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+		turns := map[string]int{}
+		for h := 0; h < 200; h++ {
+			batch, _ := selectArchiveFallbackBatch(
+				candidates,
+				60,
+				start.Add(time.Duration(h)*time.Hour),
+			)
+			for _, page := range batch {
+				turns[page]++
+			}
 		}
-		Expect(archiveHistoryPathspec("25 Tasks", pathSet)).To(
-			HaveLen(archiveHistoryPathspecLimit),
-		)
+		for _, page := range candidates {
+			Expect(turns[page]).To(BeNumerically(">=", 1), page)
+		}
 	})
 })
 
-var _ = Describe("Archive run finish resolution", func() {
-	It("Archive zeroes the provisional finish of a fallback page outside the limit", func() {
-		operation := &archiveCleanupOperation{}
-		provisional := time.Date(2026, 12, 16, 11, 59, 59, 0, time.UTC)
-		dated := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
-		eligible := []archiveEligiblePage{
-			{Name: "dated", Path: "25 Tasks/dated.md", Finish: dated},
-			{Name: "fallback", Path: "25 Tasks/fallback.md", Finish: provisional},
+type archiveBudgetTestRunner struct {
+	calls int
+}
+
+func (r *archiveBudgetTestRunner) Run(
+	ctx context.Context,
+	_ string,
+	_ []string,
+	_ []byte,
+	_ ...string,
+) ([]byte, []byte, error) {
+	r.calls++
+	return nil, nil, nil
+}
+
+type archiveStepClock struct {
+	now  libtime.DateTime
+	step time.Duration
+}
+
+func (c *archiveStepClock) Now() libtime.DateTime {
+	now := c.now
+	c.now = c.now.Add(libtime.Duration(c.step))
+	return now
+}
+
+func (c *archiveStepClock) SetNow(now libtime.DateTime) {
+	c.now = now
+}
+
+var _ = Describe("Archive fallback lookup budget", func() {
+	It("Archive defers the chunks not started once the budget is spent", func() {
+		now := libtime.NewDateTime(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+		start := now.Time()
+		clock := &archiveStepClock{now: now, step: 15 * time.Minute}
+		runner := &archiveBudgetTestRunner{}
+		operation := &archiveCleanupOperation{
+			currentDateTime: clock,
+			git:             runner,
 		}
-		fallbackSet := map[string]struct{}{"25 Tasks/fallback.md": {}}
-		Expect(operation.resolveRunFinishTimes(
-			context.Background(), "", nil, "25 Tasks", eligible, 1, fallbackSet,
-		)).To(Succeed())
-		Expect(eligible[0].Finish).To(Equal(dated))
-		Expect(eligible[1].Finish.IsZero()).To(BeTrue())
+		snapshot := &archiveSnapshot{
+			entries: map[string]archiveTreeEntry{},
+		}
+		paths := make([]string, 0, 41)
+		for i := 0; i < 41; i++ {
+			pagePath := fmt.Sprintf("25 Tasks/page-%02d.md", i)
+			paths = append(paths, pagePath)
+			snapshot.entries[pagePath] = archiveTreeEntry{
+				Type: "blob", SHA: fmt.Sprintf("%040d", i),
+			}
+		}
+		_, deferred, err := operation.resolveFallbackFinishTimes(
+			context.Background(), "", snapshot, "25 Tasks", paths, start,
+			archiveFallbackLookupBudget,
+		)
+		Expect(err).To(BeNil())
+		Expect(runner.calls).To(Equal(2))
+		Expect(deferred).To(Equal(1))
 	})
 })

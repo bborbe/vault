@@ -110,16 +110,17 @@ var _ = Describe("Archive cleanup two runner race", func() {
 		}
 		runner1Op := ops.NewArchiveCleanupOperation(clock, runner1)
 		options1 := ops.ArchiveCleanupOptions{
-			VaultPath:         checkoutDir,
-			VaultName:         "test",
-			TasksDir:          "Tasks",
-			GoalsDir:          "Goals",
-			Enabled:           true,
-			AfterDays:         7,
-			MaxPagesPerCommit: 200,
-			MaxPagesPerRun:    4,
-			MaxAttempts:       5,
-			CacheRoot:         cacheRoot1,
+			VaultPath:              checkoutDir,
+			VaultName:              "test",
+			TasksDir:               "Tasks",
+			GoalsDir:               "Goals",
+			Enabled:                true,
+			AfterDays:              7,
+			MaxPagesPerCommit:      200,
+			MaxPagesPerRun:         4,
+			FallbackMaxPagesPerRun: 1000,
+			MaxAttempts:            5,
+			CacheRoot:              cacheRoot1,
 		}
 
 		var runner1Result ops.ArchiveCleanupResult

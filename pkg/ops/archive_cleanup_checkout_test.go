@@ -104,16 +104,17 @@ func (f *archiveCheckoutFixture) seedDirtyCheckout(ctx context.Context) {
 
 func (f *archiveCheckoutFixture) options() ops.ArchiveCleanupOptions {
 	return ops.ArchiveCleanupOptions{
-		VaultPath:         f.checkoutDir,
-		VaultName:         "test",
-		TasksDir:          "Tasks",
-		GoalsDir:          "Goals",
-		Enabled:           true,
-		AfterDays:         7,
-		MaxPagesPerCommit: 200,
-		MaxPagesPerRun:    1000,
-		MaxAttempts:       5,
-		CacheRoot:         f.cacheRoot,
+		VaultPath:              f.checkoutDir,
+		VaultName:              "test",
+		TasksDir:               "Tasks",
+		GoalsDir:               "Goals",
+		Enabled:                true,
+		AfterDays:              7,
+		MaxPagesPerCommit:      200,
+		MaxPagesPerRun:         1000,
+		FallbackMaxPagesPerRun: 1000,
+		MaxAttempts:            5,
+		CacheRoot:              f.cacheRoot,
 	}
 }
 

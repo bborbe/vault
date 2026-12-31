@@ -68,10 +68,22 @@ func archiveInstallRejectFirstPushHook(ctx context.Context, tempDir, remoteDir s
 }
 
 // archiveGitLogCalls returns the recorded git log invocations in call order.
+// archiveGitLogCalls returns the raw history walk calls; the window check uses
+// `log --full-history --name-only` and is not a walk.
 func archiveGitLogCalls(calls []archiveGitCall) [][]string {
 	logs := make([][]string, 0)
 	for _, call := range calls {
-		if len(call.args) > 0 && call.args[0] == "log" {
+		if len(call.args) == 0 || call.args[0] != "log" {
+			continue
+		}
+		isRaw := false
+		for _, arg := range call.args {
+			if arg == "--raw" {
+				isRaw = true
+				break
+			}
+		}
+		if isRaw {
 			logs = append(logs, call.args)
 		}
 	}

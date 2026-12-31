@@ -170,16 +170,17 @@ func newArchiveFixture(ctx context.Context) archiveFixture {
 
 func archiveOptions(fixture archiveFixture) ops.ArchiveCleanupOptions {
 	return ops.ArchiveCleanupOptions{
-		VaultPath:         fixture.checkoutDir,
-		VaultName:         "test",
-		TasksDir:          "Tasks",
-		GoalsDir:          "Goals",
-		Enabled:           true,
-		AfterDays:         7,
-		MaxPagesPerCommit: 200,
-		MaxPagesPerRun:    1000,
-		MaxAttempts:       5,
-		CacheRoot:         fixture.cacheRoot,
+		VaultPath:              fixture.checkoutDir,
+		VaultName:              "test",
+		TasksDir:               "Tasks",
+		GoalsDir:               "Goals",
+		Enabled:                true,
+		AfterDays:              7,
+		MaxPagesPerCommit:      200,
+		MaxPagesPerRun:         1000,
+		FallbackMaxPagesPerRun: 1000,
+		MaxAttempts:            5,
+		CacheRoot:              fixture.cacheRoot,
 	}
 }
 

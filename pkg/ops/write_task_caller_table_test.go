@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
@@ -33,6 +34,10 @@ func writeArchivedCallerPage(
 	Expect(os.WriteFile(archivePath, []byte(content), 0o600)).To(Succeed())
 	return archivePath
 }
+
+// writeTaskFutureDate is a defer date always in the future so the defer
+// entries do not start failing once the old fixed date is in the past.
+var writeTaskFutureDate = time.Now().AddDate(0, 0, 30).Format("2006-01-02")
 
 var _ = Describe("WriteTask archived status rule across callers", func() {
 	var (
@@ -113,7 +118,7 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 			func() error {
 				op := ops.NewDeferOperation(store, store, libtime.NewCurrentDateTime())
 				_, err := op.Execute(
-					ctx, vaultPath, "Archived", "2026-12-30", "vault-a",
+					ctx, vaultPath, "Archived", writeTaskFutureDate, "vault-a",
 				)
 				return err
 			},
@@ -123,7 +128,7 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 			func() error {
 				op := ops.NewDeferOperation(store, store, libtime.NewCurrentDateTime())
 				_, err := op.Execute(
-					ctx, vaultPath, "Archived", "2026-12-30", "vault-a",
+					ctx, vaultPath, "Archived", writeTaskFutureDate, "vault-a",
 				)
 				return err
 			},
