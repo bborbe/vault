@@ -678,8 +678,8 @@ func (o *goalTagsListOperation) Execute(
 	if knownGoalScalarFields[key] {
 		return errors.Errorf(ctx, "not a list field: %q", key)
 	}
-	if key != "tags" && key != "blocked_by" && key != "topics" {
-		return errors.Errorf(ctx, "unknown field: %q", key)
+	if !listFieldAllowed("goal", o.mode, key) {
+		return unknownListFieldError(ctx, "goal", o.mode, key)
 	}
 
 	if key == "blocked_by" {
@@ -688,33 +688,50 @@ func (o *goalTagsListOperation) Execute(
 		}
 	}
 
-	var current []string
-	switch key {
-	case "tags":
-		current = goal.Tags()
-	case "blocked_by":
-		current = goal.BlockedBy()
-	case "topics":
-		current = goal.Topics()
-	}
-
-	updated, err := applyListMutation(ctx, current, value, o.mode)
+	updated, err := applyListMutation(ctx, goalListFieldCurrent(goal, key), value, o.mode)
 	if err != nil {
 		return errors.Wrap(ctx, err, fmt.Sprintf("%s field %q", o.mode, key))
 	}
 
-	switch key {
-	case "tags":
-		goal.SetTags(updated)
-	case "blocked_by":
-		goal.SetBlockedBy(updated)
-	case "topics":
-		goal.SetTopics(updated)
-	}
+	setGoalListField(goal, key, updated)
 	if err := o.goalStorage.WriteGoal(ctx, goal); err != nil {
 		return errors.Wrap(ctx, err, "write goal")
 	}
 	return nil
+}
+
+// goalListFieldCurrent reads the named list field from the goal.
+func goalListFieldCurrent(goal *domain.Goal, key string) []string {
+	switch key {
+	case "tags":
+		return goal.Tags()
+	case "blocked_by":
+		return goal.BlockedBy()
+	case "topics":
+		return goal.Topics()
+	case "themes":
+		return goal.Themes()
+	case "objectives":
+		return goal.Objectives()
+	default:
+		return nil
+	}
+}
+
+// setGoalListField writes the named list field on the goal.
+func setGoalListField(goal *domain.Goal, key string, values []string) {
+	switch key {
+	case "tags":
+		goal.SetTags(values)
+	case "blocked_by":
+		goal.SetBlockedBy(values)
+	case "topics":
+		goal.SetTopics(values)
+	case "themes":
+		goal.SetThemes(values)
+	case "objectives":
+		goal.SetObjectives(values)
+	}
 }
 
 // NewGoalListAddOperation creates an EntityListAddOperation for goals.
@@ -738,6 +755,7 @@ type themeTagsListOperation struct {
 	mode         string
 }
 
+//nolint:dupl // each entity has its own storage interface and typed accessors.
 func (o *themeTagsListOperation) Execute(
 	ctx context.Context,
 	vaultPath, entityName, key, value string,
@@ -749,8 +767,8 @@ func (o *themeTagsListOperation) Execute(
 	if knownThemeScalarFields[key] {
 		return errors.Errorf(ctx, "not a list field: %q", key)
 	}
-	if key != "tags" {
-		return errors.Errorf(ctx, "unknown field: %q", key)
+	if !listFieldAllowed("theme", o.mode, key) {
+		return unknownListFieldError(ctx, "theme", o.mode, key)
 	}
 	current := theme.Tags()
 	updated, err := applyListMutation(ctx, current, value, o.mode)
@@ -785,6 +803,7 @@ type objectiveTagsListOperation struct {
 	mode             string
 }
 
+//nolint:dupl // each entity has its own storage interface and typed accessors.
 func (o *objectiveTagsListOperation) Execute(
 	ctx context.Context,
 	vaultPath, entityName, key, value string,
@@ -796,15 +815,22 @@ func (o *objectiveTagsListOperation) Execute(
 	if knownObjectiveScalarFields[key] {
 		return errors.Errorf(ctx, "not a list field: %q", key)
 	}
-	if key != "tags" {
-		return errors.Errorf(ctx, "unknown field: %q", key)
+	if !listFieldAllowed("objective", o.mode, key) {
+		return unknownListFieldError(ctx, "objective", o.mode, key)
 	}
 	current := objective.Tags()
+	if key == "themes" {
+		current = objective.Themes()
+	}
 	updated, err := applyListMutation(ctx, current, value, o.mode)
 	if err != nil {
 		return errors.Wrap(ctx, err, fmt.Sprintf("%s field %q", o.mode, key))
 	}
-	objective.SetTags(updated)
+	if key == "themes" {
+		objective.SetThemes(updated)
+	} else {
+		objective.SetTags(updated)
+	}
 	if err := o.objectiveStorage.WriteObjective(ctx, objective); err != nil {
 		return errors.Wrap(ctx, err, "write objective")
 	}
@@ -835,6 +861,7 @@ type visionTagsListOperation struct {
 	mode          string
 }
 
+//nolint:dupl // each entity has its own storage interface and typed accessors.
 func (o *visionTagsListOperation) Execute(
 	ctx context.Context,
 	vaultPath, entityName, key, value string,
@@ -846,8 +873,8 @@ func (o *visionTagsListOperation) Execute(
 	if knownVisionScalarFields[key] {
 		return errors.Errorf(ctx, "not a list field: %q", key)
 	}
-	if key != "tags" {
-		return errors.Errorf(ctx, "unknown field: %q", key)
+	if !listFieldAllowed("vision", o.mode, key) {
+		return unknownListFieldError(ctx, "vision", o.mode, key)
 	}
 	current := vision.Tags()
 	updated, err := applyListMutation(ctx, current, value, o.mode)
@@ -884,6 +911,8 @@ type topicTagsListOperation struct {
 }
 
 // Execute applies the list operation (add or remove) to the named field on the topic.
+//
+//nolint:dupl // each entity has its own storage interface and typed accessors.
 func (o *topicTagsListOperation) Execute(
 	ctx context.Context,
 	vaultPath, entityName, key, value string,
@@ -895,15 +924,22 @@ func (o *topicTagsListOperation) Execute(
 	if knownTopicScalarFields[key] {
 		return errors.Errorf(ctx, "not a list field: %q", key)
 	}
-	if key != "tags" {
-		return errors.Errorf(ctx, "unknown field: %q", key)
+	if !listFieldAllowed("topic", o.mode, key) {
+		return unknownListFieldError(ctx, "topic", o.mode, key)
 	}
 	current := topic.Tags()
+	if key == "themes" {
+		current = topic.Themes()
+	}
 	updated, err := applyListMutation(ctx, current, value, o.mode)
 	if err != nil {
 		return errors.Wrap(ctx, err, fmt.Sprintf("%s field %q", o.mode, key))
 	}
-	topic.SetTags(updated)
+	if key == "themes" {
+		topic.SetThemes(updated)
+	} else {
+		topic.SetTags(updated)
+	}
 	if err := o.topicStorage.WriteTopic(ctx, topic); err != nil {
 		return errors.Wrap(ctx, err, "write topic")
 	}
@@ -943,13 +979,6 @@ type taskListOperation struct {
 	mode        string // "add" or "remove"
 }
 
-// knownTaskListFields are task fields that hold a list.
-var knownTaskListFields = map[string]bool{
-	"goals":      true,
-	"tags":       true,
-	"blocked_by": true,
-}
-
 // knownTaskScalarFields are task fields that hold a scalar (not a list).
 var knownTaskScalarFields = map[string]bool{
 	"status": true, "page_type": true, "priority": true, "assignee": true,
@@ -976,8 +1005,13 @@ func (o *taskListOperation) Execute(
 	if knownTaskScalarFields[key] {
 		return errors.Errorf(ctx, "not a list field: %q", key)
 	}
-	if !knownTaskListFields[key] {
-		return errors.Errorf(ctx, "unknown field: %q", key)
+	if o.mode == "add" {
+		if err := taskTopicsAddRefusal(ctx, taskName, key); err != nil {
+			return err
+		}
+	}
+	if !listFieldAllowed("task", o.mode, key) {
+		return unknownListFieldError(ctx, "task", o.mode, key)
 	}
 
 	if key == "blocked_by" {
@@ -986,34 +1020,54 @@ func (o *taskListOperation) Execute(
 		}
 	}
 
-	var current []string
-	switch key {
-	case "goals":
-		current = task.Goals()
-	case "tags":
-		current = task.Tags()
-	case "blocked_by":
-		current = task.BlockedBy()
-	}
-
-	updated, err := applyListMutation(ctx, current, value, o.mode)
+	updated, err := applyListMutation(ctx, taskListFieldCurrent(task, key), value, o.mode)
 	if err != nil {
 		return errors.Wrap(ctx, err, fmt.Sprintf("%s field %q", o.mode, key))
 	}
 
-	switch key {
-	case "goals":
-		task.SetGoals(updated)
-	case "tags":
-		task.SetTags(updated)
-	case "blocked_by":
-		task.SetBlockedBy(updated)
-	}
-
+	setTaskListField(task, key, updated)
 	if err := o.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return errors.Wrap(ctx, err, "write task")
 	}
 	return nil
+}
+
+// taskListFieldCurrent reads the named list field from the task.
+func taskListFieldCurrent(task *domain.Task, key string) []string {
+	switch key {
+	case "goals":
+		return task.Goals()
+	case "tags":
+		return task.Tags()
+	case "blocked_by":
+		return task.BlockedBy()
+	case "themes":
+		return task.Themes()
+	case "objectives":
+		return task.Objectives()
+	case "topics":
+		return task.Topics()
+	default:
+		return nil
+	}
+}
+
+// setTaskListField writes the named list field on the task.
+func setTaskListField(task *domain.Task, key string, values []string) {
+	switch key {
+	case "goals":
+		task.SetGoals(values)
+	case "tags":
+		task.SetTags(values)
+	case "blocked_by":
+		task.SetBlockedBy(values)
+	case "themes":
+		task.SetThemes(values)
+	case "objectives":
+		task.SetObjectives(values)
+	case "topics":
+		task.SetTopics(values)
+	}
 }
 
 // applyListMutation adds or removes a value from a string slice.

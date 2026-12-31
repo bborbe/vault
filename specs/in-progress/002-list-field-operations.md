@@ -1,7 +1,10 @@
 ---
-status: approved
+status: prompted
 approved: "2026-12-31T10:42:01Z"
+generating: "2026-12-31T11:30:10Z"
+prompted: "2026-12-31T11:55:23Z"
 branch: dark-factory/list-field-operations
+task: 15fc93f4-c1f0-5d63-a228-653762054ba5
 ---
 
 ## Summary

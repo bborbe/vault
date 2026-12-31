@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- feat: list add/remove operations cover every link list per page type — task `themes`, `objectives` and remove-only `topics`; goal `themes` and `objectives`; topic `themes`; objective `themes` — with a per-page-type allowed-field table whose unknown-field error names the allowed fields, domain accessors for the new fields that delete the key when emptied, and refusals for adding or setting a non-empty `topics` on a task pointing at linking the goal to the topic instead.
+
 ## v0.11.1
 
 - fix: `CountOperatorPrompts` no longer counts the housekeeping commands `/vault-cli:prepare-compact`, `/compact`, `/vault-cli:post-compact` and `/reload-plugins`, whoever sent them (operator decision 2026-12-31): the compaction trio attention-controller types after one click on a card and the plugin reload the operator or the supervisor sends are housekeeping, not steering. Both transcript shapes are excluded: a slash-command row naming one of them in its `<command-name>` tag (with and without `turnOrigin`) and a legacy row whose whole text is the bare command. Other commands (`/unblock`, `/ask`, `/effort`, `/vault-cli:work-on-task`, the operator-typed arm commands) and plain sentences that mention a command as text still count. Measured on 2026-12-30 (the 64 sessions of tasks finished that day): 26 of the 92 prompts the v0.10.6 filter counted were these commands, and the new filter counts 66 against a manual count of 66 from the raw transcripts.
