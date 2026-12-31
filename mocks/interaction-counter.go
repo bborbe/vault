@@ -33,6 +33,18 @@ type InteractionCounter struct {
 	countOperatorPromptsReturnsOnCall map[int]struct {
 		result1 int
 	}
+	CountOperatorPromptsBySessionStub        func(context.Context, []string) []ops.SessionOperatorPrompts
+	countOperatorPromptsBySessionMutex       sync.RWMutex
+	countOperatorPromptsBySessionArgsForCall []struct {
+		arg1 context.Context
+		arg2 []string
+	}
+	countOperatorPromptsBySessionReturns struct {
+		result1 []ops.SessionOperatorPrompts
+	}
+	countOperatorPromptsBySessionReturnsOnCall map[int]struct {
+		result1 []ops.SessionOperatorPrompts
+	}
 	invocations      map[string][][]interface{}
 	invocationsMutex sync.RWMutex
 }
@@ -168,6 +180,73 @@ func (fake *InteractionCounter) CountOperatorPromptsReturnsOnCall(i int, result1
 	}
 	fake.countOperatorPromptsReturnsOnCall[i] = struct {
 		result1 int
+	}{result1}
+}
+
+func (fake *InteractionCounter) CountOperatorPromptsBySession(arg1 context.Context, arg2 []string) []ops.SessionOperatorPrompts {
+	var arg2Copy []string
+	if arg2 != nil {
+		arg2Copy = make([]string, len(arg2))
+		copy(arg2Copy, arg2)
+	}
+	fake.countOperatorPromptsBySessionMutex.Lock()
+	ret, specificReturn := fake.countOperatorPromptsBySessionReturnsOnCall[len(fake.countOperatorPromptsBySessionArgsForCall)]
+	fake.countOperatorPromptsBySessionArgsForCall = append(fake.countOperatorPromptsBySessionArgsForCall, struct {
+		arg1 context.Context
+		arg2 []string
+	}{arg1, arg2Copy})
+	stub := fake.CountOperatorPromptsBySessionStub
+	fakeReturns := fake.countOperatorPromptsBySessionReturns
+	fake.recordInvocation("CountOperatorPromptsBySession", []interface{}{arg1, arg2Copy})
+	fake.countOperatorPromptsBySessionMutex.Unlock()
+	if stub != nil {
+		return stub(arg1, arg2)
+	}
+	if specificReturn {
+		return ret.result1
+	}
+	return fakeReturns.result1
+}
+
+func (fake *InteractionCounter) CountOperatorPromptsBySessionCallCount() int {
+	fake.countOperatorPromptsBySessionMutex.RLock()
+	defer fake.countOperatorPromptsBySessionMutex.RUnlock()
+	return len(fake.countOperatorPromptsBySessionArgsForCall)
+}
+
+func (fake *InteractionCounter) CountOperatorPromptsBySessionCalls(stub func(context.Context, []string) []ops.SessionOperatorPrompts) {
+	fake.countOperatorPromptsBySessionMutex.Lock()
+	defer fake.countOperatorPromptsBySessionMutex.Unlock()
+	fake.CountOperatorPromptsBySessionStub = stub
+}
+
+func (fake *InteractionCounter) CountOperatorPromptsBySessionArgsForCall(i int) (context.Context, []string) {
+	fake.countOperatorPromptsBySessionMutex.RLock()
+	defer fake.countOperatorPromptsBySessionMutex.RUnlock()
+	argsForCall := fake.countOperatorPromptsBySessionArgsForCall[i]
+	return argsForCall.arg1, argsForCall.arg2
+}
+
+func (fake *InteractionCounter) CountOperatorPromptsBySessionReturns(result1 []ops.SessionOperatorPrompts) {
+	fake.countOperatorPromptsBySessionMutex.Lock()
+	defer fake.countOperatorPromptsBySessionMutex.Unlock()
+	fake.CountOperatorPromptsBySessionStub = nil
+	fake.countOperatorPromptsBySessionReturns = struct {
+		result1 []ops.SessionOperatorPrompts
+	}{result1}
+}
+
+func (fake *InteractionCounter) CountOperatorPromptsBySessionReturnsOnCall(i int, result1 []ops.SessionOperatorPrompts) {
+	fake.countOperatorPromptsBySessionMutex.Lock()
+	defer fake.countOperatorPromptsBySessionMutex.Unlock()
+	fake.CountOperatorPromptsBySessionStub = nil
+	if fake.countOperatorPromptsBySessionReturnsOnCall == nil {
+		fake.countOperatorPromptsBySessionReturnsOnCall = make(map[int]struct {
+			result1 []ops.SessionOperatorPrompts
+		})
+	}
+	fake.countOperatorPromptsBySessionReturnsOnCall[i] = struct {
+		result1 []ops.SessionOperatorPrompts
 	}{result1}
 }
 
