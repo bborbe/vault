@@ -812,6 +812,45 @@ var _ = Describe("List field set on absent or empty field", func() {
 	)
 })
 
+var _ = Describe("List field set on a custom key beside populated themes", func() {
+	var ctx context.Context
+
+	BeforeEach(func() {
+		ctx = context.Background()
+	})
+
+	DescribeTable("List field set on a non-list custom key is not refused by populated themes",
+		func(noun, pageType, dir, key string, set func(
+			context.Context, *storage.Config, string, string, string, bool,
+		) error) {
+			vaultPath, cfg := newListFieldVault()
+			defer func() { _ = os.RemoveAll(vaultPath) }()
+
+			filePath := filepath.Join(vaultPath, dir, "Alpha.md")
+			Expect(os.WriteFile(
+				filePath,
+				[]byte(listFieldFixture(pageType, "themes:\n  - \"[[A]]\"\n")),
+				0600,
+			)).To(Succeed())
+
+			Expect(set(ctx, cfg, vaultPath, key, "[[New]]", false)).To(Succeed())
+
+			_, raw, err := listFieldEntitySpecs[noun].read(ctx, cfg, vaultPath, key)
+			Expect(err).To(BeNil())
+			Expect(raw[key]).To(Equal("[[New]]"))
+			themes, _, err := listFieldEntitySpecs[noun].read(ctx, cfg, vaultPath, "themes")
+			Expect(err).To(BeNil())
+			Expect(themes).To(Equal([]string{"[[A]]"}))
+
+			Expect(set(ctx, cfg, vaultPath, "themes", "[[B]]", false)).To(HaveOccurred())
+		},
+		Entry("List field custom key on topic beside populated themes",
+			"topic", "topic", "25 Topics", "objectives", listFieldTopicSet),
+		Entry("List field custom key on objective beside populated themes",
+			"objective", "objective", "22 Objectives", "topics", listFieldObjectiveSet),
+	)
+})
+
 var _ = Describe("List field blocked_by and tags goals contracts", func() {
 	var ctx context.Context
 

@@ -325,10 +325,14 @@ func (o *objectiveSetOperation) Execute(
 		return errors.Wrap(ctx, err, "find objective")
 	}
 	// Refuse replacing a populated themes list with a scalar before any mutation.
-	if err := populatedListSetRefusal(
-		ctx, "objective", entityName, key, value, objective.Themes(),
-	); err != nil {
-		return err
+	// Only themes is an objective list field, so any other key (a custom key
+	// named objectives or topics included) passes with a nil current value.
+	if key == "themes" {
+		if err := populatedListSetRefusal(
+			ctx, "objective", entityName, key, value, objective.Themes(),
+		); err != nil {
+			return err
+		}
 	}
 	if err := objective.SetField(ctx, key, value); err != nil {
 		return errors.Wrap(ctx, err, fmt.Sprintf("set field %q", key))
@@ -399,10 +403,14 @@ func (o *topicSetOperation) Execute(
 	}
 
 	// Refuse replacing a populated themes list with a scalar before any mutation.
-	if err := populatedListSetRefusal(
-		ctx, "topic", entityName, key, value, topic.Themes(),
-	); err != nil {
-		return err
+	// Only themes is a topic list field, so any other key (a custom key named
+	// objectives or topics included) passes with a nil current value.
+	if key == "themes" {
+		if err := populatedListSetRefusal(
+			ctx, "topic", entityName, key, value, topic.Themes(),
+		); err != nil {
+			return err
+		}
 	}
 
 	// Read the owner before any mutation: the append below must record the id
