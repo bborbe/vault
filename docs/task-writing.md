@@ -349,6 +349,32 @@ Goal (file) → linked Tasks (wikilinks, separate files) → inline Subtasks (ch
 
 The granularity rule under "Required sections" item 7 still applies: subtasks are session-sized work blocks (3-6 items), not single-command steps unless the command IS the meaningful unit.
 
+## The check before approval
+
+An approval run from inside a Claude Code session (the `CLAUDE_CODE_SESSION_ID` or `CLAUDECODE` environment variable is set) is refused unless the task page carries a `# Check` section with two dated records. The check is by caller, not by `approved_by` — any approver value is refused. An approval from outside a Claude session (the vault-ui approve button, vault-api, `vault-cli task approve` from a terminal) is not gated.
+
+The `# Check` section runs from the level-1 `# Check` heading to the next level-1 heading or the end of the body. A record is a bullet of the form `- <YYYY-MM-DD> — <kind>: <body>` (a plain ` - ` separator is also accepted).
+
+**Premise record** — the task's main factual claim with its evidence, in one of two forms:
+
+```markdown
+- 2026-03-01 — premise: the parser rejects blank input — command: `go test ./pkg/ops` — output: PASS
+- 2026-03-01 — premise: the parser rejects blank input — source: `pkg/ops/task_approve.go:42`
+```
+
+The claim must be non-empty. The evidence is either a non-empty backticked command followed by `output:` with non-empty text, or a backticked `path:line` source token. A premise record with neither evidence form is refused.
+
+**Duplicate-search record** — the search over open tasks and tasks finished in the last 30 days, with its hits:
+
+```markdown
+- 2026-03-01 — duplicate search: blank input — hits: none
+- 2026-03-01 — duplicate search: blank input — hits: [[Task A]], [[Task B]]
+```
+
+The query must be non-empty. `hits:` is either `none` (case-insensitive) or one or more `[[...]]` wikilinks; any other value is refused as malformed. A hit naming an open task, or a completed/aborted task finished within the last 30 days, refuses the approval and names the duplicate. A hit naming the task being approved itself is skipped, and a hit naming no task in the vault is ignored.
+
+The refusal names what is missing, and nothing is written.
+
 ## Definition of Done
 
 Every task has TWO sides:

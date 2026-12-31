@@ -39,10 +39,17 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 		ctx       context.Context
 		vaultPath string
 		store     storage.Storage
+
+		prevClaudeSessionID, prevClaudeCode string
+		hadClaudeSessionID, hadClaudeCode   bool
 	)
 
 	BeforeEach(func() {
 		ctx = context.Background()
+		prevClaudeSessionID, hadClaudeSessionID = os.LookupEnv("CLAUDE_CODE_SESSION_ID")
+		prevClaudeCode, hadClaudeCode = os.LookupEnv("CLAUDECODE")
+		Expect(os.Unsetenv("CLAUDE_CODE_SESSION_ID")).To(Succeed())
+		Expect(os.Unsetenv("CLAUDECODE")).To(Succeed())
 		vaultPath = GinkgoT().TempDir()
 		store = storage.NewStorage(&storage.Config{
 			TasksDir:  "Tasks",
@@ -50,6 +57,11 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 			DailyDir:  "Daily Notes",
 			TopicsDir: "23 Topics",
 		})
+	})
+
+	AfterEach(func() {
+		restoreEnv("CLAUDE_CODE_SESSION_ID", prevClaudeSessionID, hadClaudeSessionID)
+		restoreEnv("CLAUDECODE", prevClaudeCode, hadClaudeCode)
 	})
 
 	expectLocation := func(name string, archived bool) {

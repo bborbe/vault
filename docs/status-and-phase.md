@@ -51,6 +51,8 @@ Phase changes only through the lifecycle commands; never set `phase` directly.
 
 `flag: true` set by the operator is the approval. `flag_set_by` and `flag_set_at` record who set the flag and when, in the same write. A flag set by an agent is not an approval. `approved_by` and `approved_at` are written by `vault-cli task approve`; a flag write does not write them.
 
+When `vault-cli task approve` is called from inside a Claude Code session (`CLAUDE_CODE_SESSION_ID` or `CLAUDECODE` set), it refuses the approval unless the task page's `# Check` section carries a dated premise record with evidence and a dated duplicate-search record with no open or recently finished hit; the refusal names the missing record and nothing is written. Approval from outside a Claude session (vault-ui, vault-api, a terminal) is unchanged. See [`task-writing.md`](task-writing.md) § The check before approval.
+
 ## Dependencies and dates
 
 `blocked_by` is a YAML list of task names; the task is blocked while any named blocker is not `completed`. Blocked state is derived — it is never written as `status: hold`.

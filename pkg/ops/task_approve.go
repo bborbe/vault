@@ -146,6 +146,16 @@ func (o *taskApproveOperation) Execute(
 		return o.advanceApprovedTask(ctx, vaultPath, task, taskName, now, vaultName)
 	}
 
+	// An approval run from inside a Claude Code session must carry a premise
+	// record and a duplicate-search record in the page's # Check section.
+	// Callers outside a Claude session (vault-ui, vault-api, a terminal, the
+	// operator flag path) are not gated.
+	if callerIsClaudeSession() {
+		if err := o.checkApprovalCheckSection(ctx, vaultPath, taskName, task, now.Time()); err != nil {
+			return MutationResult{Success: false, Error: err.Error()}, err
+		}
+	}
+
 	// Resolve the owner after every guard and before any mutation. Refusing here
 	// — and only here — keeps the four earlier refusals' messages intact while
 	// making approval the one moment an owner is fixed.

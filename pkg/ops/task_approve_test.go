@@ -8,6 +8,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"os"
 	"time"
 
 	liberrors "github.com/bborbe/errors"
@@ -23,12 +24,23 @@ import (
 	"github.com/bborbe/vault/pkg/storage"
 )
 
+func restoreEnv(key, value string, existed bool) {
+	if existed {
+		Expect(os.Setenv(key, value)).To(Succeed())
+		return
+	}
+	Expect(os.Unsetenv(key)).To(Succeed())
+}
+
 var _ = Describe("TaskApproveOperation", func() {
 	var (
 		ctx         context.Context
 		mockStorage *mocks.Storage
 		pinned      libtime.CurrentDateTime
 		approveOp   ops.TaskApproveOperation
+
+		prevClaudeSessionID, prevClaudeCode string
+		hadClaudeSessionID, hadClaudeCode   bool
 	)
 
 	// seedTask replaces the task the storage returns, so a spec can control the
@@ -40,16 +52,36 @@ var _ = Describe("TaskApproveOperation", func() {
 		)
 	}
 
+	// seedTaskWithBody seeds the task with a markdown body after a minimal
+	// frontmatter block, so specs can exercise the # Check section.
+	seedTaskWithBody := func(fields map[string]any, body string) {
+		content := domain.Content("---\nstatus: next\n---\n" + body)
+		mockStorage.FindTaskByNameReturns(
+			domain.NewTask(fields, domain.FileMetadata{Name: "Alpha"}, content),
+			nil,
+		)
+	}
+
 	BeforeEach(func() {
 		ctx = context.Background()
 		mockStorage = &mocks.Storage{}
 		mockStorage.WriteTaskReturns(nil)
+
+		prevClaudeSessionID, hadClaudeSessionID = os.LookupEnv("CLAUDE_CODE_SESSION_ID")
+		prevClaudeCode, hadClaudeCode = os.LookupEnv("CLAUDECODE")
+		Expect(os.Unsetenv("CLAUDE_CODE_SESSION_ID")).To(Succeed())
+		Expect(os.Unsetenv("CLAUDECODE")).To(Succeed())
 
 		pinned = libtime.NewCurrentDateTime()
 		pinned.SetNow(libtimetest.ParseDateTime("2026-03-03T12:00:00Z"))
 		approveOp = ops.NewTaskApproveOperation(mockStorage, pinned)
 
 		seedTask(map[string]any{"status": "next", "phase": "todo", "assignee": "someone"})
+	})
+
+	AfterEach(func() {
+		restoreEnv("CLAUDE_CODE_SESSION_ID", prevClaudeSessionID, hadClaudeSessionID)
+		restoreEnv("CLAUDECODE", prevClaudeCode, hadClaudeCode)
 	})
 
 	It("writes all three approval keys in exactly one write", func() {
@@ -694,6 +726,282 @@ var _ = Describe("TaskApproveOperation", func() {
 			Expect(execErr).To(BeNil())
 			Expect(result.Success).To(BeTrue())
 			Expect(mockStorage.ListTasksStrictCallCount()).To(Equal(0))
+		})
+	})
+
+	Describe("Claude session approval check", func() {
+		baseFields := func() map[string]any {
+			return map[string]any{"status": "next", "phase": "todo", "assignee": "someone"}
+		}
+
+		const validPremiseCommand = "- 2026-03-01 — premise: the parser rejects blank input — command: `go test ./pkg/ops` — output: PASS"
+		const validPremiseSource = "- 2026-03-01 — premise: the parser rejects blank input — source: `pkg/ops/task_approve.go:42`"
+		const validDuplicateNone = "- 2026-03-01 — duplicate search: blank input — hits: none"
+
+		checkBody := func(premise, duplicate string) string {
+			return "# Check\n\n" + premise + "\n" + duplicate + "\n"
+		}
+
+		taskNamed := func(name string, fields map[string]any) *domain.Task {
+			return domain.NewTask(fields, domain.FileMetadata{Name: name}, domain.Content(""))
+		}
+
+		DescribeTable("refuses a task with no # Check section",
+			func(envKey string) {
+				Expect(os.Setenv(envKey, "1")).To(Succeed())
+				seedTaskWithBody(baseFields(), "# Tasks\n- [ ] one\n")
+
+				result, execErr := approveOp.Execute(
+					ctx,
+					"/vault",
+					"Alpha",
+					"vault-a",
+					"operator",
+					"",
+					"",
+				)
+				Expect(execErr).To(HaveOccurred())
+				Expect(execErr.Error()).To(ContainSubstring("no premise record"))
+				Expect(result.Success).To(BeFalse())
+				Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
+			},
+			Entry("CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_SESSION_ID"),
+			Entry("CLAUDECODE", "CLAUDECODE"),
+		)
+
+		It("refuses a premise record without evidence", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(
+					"- 2026-03-01 — premise: the parser rejects blank input",
+					validDuplicateNone,
+				),
+			)
+
+			_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
+			Expect(execErr).To(HaveOccurred())
+			Expect(execErr.Error()).To(ContainSubstring("carries no evidence"))
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
+		})
+
+		It("refuses a task with a premise record but no duplicate-search record", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(validPremiseCommand, ""),
+			)
+
+			_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
+			Expect(execErr).To(HaveOccurred())
+			Expect(execErr.Error()).To(ContainSubstring("no duplicate-search record"))
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
+		})
+
+		It("approves a task with command+output premise and hits: none", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(validPremiseCommand, validDuplicateNone),
+			)
+
+			result, execErr := approveOp.Execute(
+				ctx,
+				"/vault",
+				"Alpha",
+				"vault-a",
+				"operator",
+				"",
+				"",
+			)
+			Expect(execErr).To(BeNil())
+			Expect(result.Success).To(BeTrue())
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
+		})
+
+		It("approves a task with source path:line premise and hits: none", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(validPremiseSource, validDuplicateNone),
+			)
+
+			result, execErr := approveOp.Execute(
+				ctx,
+				"/vault",
+				"Alpha",
+				"vault-a",
+				"operator",
+				"",
+				"",
+			)
+			Expect(execErr).To(BeNil())
+			Expect(result.Success).To(BeTrue())
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
+		})
+
+		It("refuses when the hits name an open task", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(
+					validPremiseCommand,
+					"- 2026-03-01 — duplicate search: blank input — hits: [[Beta]]",
+				),
+			)
+			mockStorage.ListTasksReturns([]*domain.Task{
+				taskNamed("Beta", map[string]any{"status": "in_progress"}),
+			}, nil)
+
+			_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
+			Expect(execErr).To(HaveOccurred())
+			Expect(execErr.Error()).To(ContainSubstring("[[Beta]]"))
+			Expect(execErr.Error()).To(ContainSubstring("open task"))
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
+		})
+
+		It("refuses when the hits name a task completed within the last 30 days", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(
+					validPremiseCommand,
+					"- 2026-03-01 — duplicate search: blank input — hits: [[Beta]]",
+				),
+			)
+			mockStorage.ListTasksReturns([]*domain.Task{
+				taskNamed("Beta", map[string]any{
+					"status":         "completed",
+					"completed_date": "2026-02-20T12:00:00Z",
+				}),
+			}, nil)
+
+			_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
+			Expect(execErr).To(HaveOccurred())
+			Expect(execErr.Error()).To(ContainSubstring("[[Beta]]"))
+			Expect(execErr.Error()).To(ContainSubstring("finished"))
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
+		})
+
+		It("approves when the hits name a task completed more than 30 days ago", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(
+					validPremiseCommand,
+					"- 2026-03-01 — duplicate search: blank input — hits: [[Beta]]",
+				),
+			)
+			mockStorage.ListTasksReturns([]*domain.Task{
+				taskNamed("Beta", map[string]any{
+					"status":         "completed",
+					"completed_date": "2026-01-01T00:00:00Z",
+				}),
+			}, nil)
+
+			result, execErr := approveOp.Execute(
+				ctx,
+				"/vault",
+				"Alpha",
+				"vault-a",
+				"operator",
+				"",
+				"",
+			)
+			Expect(execErr).To(BeNil())
+			Expect(result.Success).To(BeTrue())
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
+		})
+
+		It("refuses when the hits value is malformed", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(
+					validPremiseCommand,
+					"- 2026-03-01 — duplicate search: blank input — hits: Beta",
+				),
+			)
+
+			_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
+			Expect(execErr).To(HaveOccurred())
+			Expect(execErr.Error()).To(ContainSubstring("hits are neither none"))
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
+		})
+
+		It("refuses when the hits name a task aborted within the last 30 days", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(
+					validPremiseCommand,
+					"- 2026-03-01 — duplicate search: blank input — hits: [[Beta]]",
+				),
+			)
+			mockStorage.ListTasksReturns([]*domain.Task{
+				taskNamed("Beta", map[string]any{
+					"status":         "aborted",
+					"completed_date": "2026-02-20T12:00:00Z",
+				}),
+			}, nil)
+
+			_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
+			Expect(execErr).To(HaveOccurred())
+			Expect(execErr.Error()).To(ContainSubstring("[[Beta]]"))
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
+		})
+
+		It("skips a hit naming the task being approved itself", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(
+				baseFields(),
+				checkBody(
+					validPremiseCommand,
+					"- 2026-03-01 — duplicate search: blank input — hits: [[Alpha]]",
+				),
+			)
+			mockStorage.ListTasksReturns([]*domain.Task{
+				taskNamed("Alpha", map[string]any{"status": "in_progress"}),
+			}, nil)
+
+			result, execErr := approveOp.Execute(
+				ctx,
+				"/vault",
+				"Alpha",
+				"vault-a",
+				"operator",
+				"",
+				"",
+			)
+			Expect(execErr).To(BeNil())
+			Expect(result.Success).To(BeTrue())
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
+		})
+
+		It("refuses the approval for --by operator too", func() {
+			Expect(os.Setenv("CLAUDE_CODE_SESSION_ID", "1")).To(Succeed())
+			seedTaskWithBody(baseFields(), "# Tasks\n- [ ] one\n")
+
+			_, execErr := approveOp.Execute(ctx, "/vault", "Alpha", "vault-a", "operator", "", "")
+			Expect(execErr).To(HaveOccurred())
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(0))
+		})
+
+		It("approves a task with no # Check section outside a Claude session", func() {
+			seedTaskWithBody(baseFields(), "# Tasks\n- [ ] one\n")
+
+			result, execErr := approveOp.Execute(
+				ctx,
+				"/vault",
+				"Alpha",
+				"vault-a",
+				"operator",
+				"",
+				"",
+			)
+			Expect(execErr).To(BeNil())
+			Expect(result.Success).To(BeTrue())
+			Expect(mockStorage.WriteTaskCallCount()).To(Equal(1))
 		})
 	})
 })

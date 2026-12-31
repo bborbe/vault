@@ -73,6 +73,7 @@ After the frontmatter and a separator line, a task page carries these sections i
 7. `# Tasks` — actionable subtask checkboxes; each names the criterion it closes.
 8. `# Open Questions` — optional; each question is answered on the same line as `- <question> → **<answer>**`.
 9. `# Related` — optional; sister tasks, docs and runbooks.
+10. `# Check` — dated premise and duplicate-search records required when the task is approved from inside a Claude Code session (see [`task-writing.md`](task-writing.md) § The check before approval).
 
 The dated log of work done is not on the page: it lives in the task's log file, `logs/tasks/<task name> Log.md`, written with `vault-cli log append "<task>" --vault "<vault>" --text "<what happened>"` (which adds the page's `Log: [[<task name> Log]]` link line below `Tags:`). Never append a dated entry to the page's `# Progress` section — see [`log-files.md`](log-files.md).
 
