@@ -1,6 +1,7 @@
 ---
-status: draft
-created: "2026-12-31"
+status: approved
+approved: "2026-12-31T10:42:01Z"
+branch: dark-factory/list-field-operations
 ---
 
 ## Summary
