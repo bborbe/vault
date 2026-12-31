@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.13.1
 
 - fix: the archive cleanup eligibility walk reads candidate page blobs in `git cat-file --batch` chunks of 512 and keeps only the frontmatter fields the rules use (`status`, `lock_id`, `lock_valid_until`, `recurring`, `goals`, `completed_date`) instead of holding every page's content and parsed frontmatter map in memory; the open-referrer scan reads its blobs in the same bounded chunks. Task: cc67ec85-726f-4aae-a188-410b8cd748f5
 
