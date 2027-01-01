@@ -172,7 +172,7 @@ func (o *archiveCleanupOperation) resolveFallbackPages(
 		slog.Info("archive fallback deferred to a later run", "count", deferredByBudget)
 	}
 	touched, touchedErr := o.readArchiveFallbackTouched(
-		ctx, cloneDir, snapshot.head, batch,
+		ctx, cloneDir, snapshot, batch,
 		now.Add(-time.Duration(options.AfterDays)*24*time.Hour),
 	)
 	if touchedErr != nil {
@@ -213,10 +213,15 @@ func (o *archiveCleanupOperation) resolveFallbackPages(
 // over the batch's literal pathspecs. --full-history keeps a commit on a
 // merged side branch even when the merge returned the page to the same blob,
 // so a reopen and finish inside the window is always seen.
+//
+// The result is cached on the snapshot per page path, and a page the cache
+// already holds is not walked again: after a rejected push the re-check of an
+// unchanged batch therefore never repeats the --full-history walk, which on
+// the 42k-page vault takes ~25 minutes.
 func (o *archiveCleanupOperation) readArchiveFallbackTouched(
 	ctx context.Context,
 	cloneDir string,
-	head string,
+	snapshot *archiveSnapshot,
 	batch []string,
 	windowStart time.Time,
 ) (map[string]struct{}, error) {
@@ -224,7 +229,21 @@ func (o *archiveCleanupOperation) readArchiveFallbackTouched(
 	if len(batch) == 0 {
 		return touched, nil
 	}
-	args := make([]string, 0, 10+len(batch))
+	uncached := make([]string, 0, len(batch))
+	for _, pagePath := range batch {
+		wasTouched, checked := snapshot.fallbackTouched[pagePath]
+		if checked {
+			if wasTouched {
+				touched[pagePath] = struct{}{}
+			}
+			continue
+		}
+		uncached = append(uncached, pagePath)
+	}
+	if len(uncached) == 0 {
+		return touched, nil
+	}
+	args := make([]string, 0, 10+len(uncached))
 	args = append(args,
 		"log",
 		"--full-history",
@@ -233,10 +252,10 @@ func (o *archiveCleanupOperation) readArchiveFallbackTouched(
 		"--name-only",
 		"--no-renames",
 		"-z",
-		head,
+		snapshot.head,
 		"--",
 	)
-	for _, pagePath := range batch {
+	for _, pagePath := range uncached {
 		args = append(args, ":(literal)"+pagePath)
 	}
 	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, args...)
@@ -245,12 +264,12 @@ func (o *archiveCleanupOperation) readArchiveFallbackTouched(
 			ctx,
 			err,
 			"git log --full-history --since %s: %s",
-			head,
+			snapshot.head,
 			strings.TrimSpace(string(stderr)),
 		)
 	}
-	batchSet := make(map[string]struct{}, len(batch))
-	for _, pagePath := range batch {
+	batchSet := make(map[string]struct{}, len(uncached))
+	for _, pagePath := range uncached {
 		batchSet[pagePath] = struct{}{}
 	}
 	for _, token := range strings.Split(string(stdout), "\x00") {
@@ -258,6 +277,10 @@ func (o *archiveCleanupOperation) readArchiveFallbackTouched(
 		if _, ok := batchSet[entryPath]; ok {
 			touched[entryPath] = struct{}{}
 		}
+	}
+	for _, pagePath := range uncached {
+		_, wasTouched := touched[pagePath]
+		snapshot.fallbackTouched[pagePath] = wasTouched
 	}
 	return touched, nil
 }
@@ -337,13 +360,35 @@ func (o *archiveCleanupOperation) archiveProtectedNames(
 	if len(referrers) == 0 {
 		return map[string]string{}, nil
 	}
+	protected := make(map[string]string)
+	if err := o.archiveCollectReferrerBlobs(ctx, cloneDir, snapshot, options, referrers, protected); err != nil {
+		return nil, err
+	}
+	return protected, nil
+}
+
+// archiveCollectReferrerBlobs reads the referrer blobs in bounded chunks and
+// adds the links of every open referrer to protected, keeping the first reason
+// recorded for a name.
+func (o *archiveCleanupOperation) archiveCollectReferrerBlobs(
+	ctx context.Context,
+	cloneDir string,
+	snapshot *archiveSnapshot,
+	options ArchiveCleanupOptions,
+	referrers []archiveReferrer,
+	protected map[string]string,
+) error {
+	if len(referrers) == 0 {
+		return nil
+	}
+	goalsPrefix := snapshot.goalPrefix
+	topicsPrefix := archiveDirPrefix(options.TopicsDir)
 	sort.Slice(referrers, func(i, j int) bool { return referrers[i].path < referrers[j].path })
 	shas := archiveReferrerSHAs(referrers)
 	refsBySHA := make(map[string][]archiveReferrer, len(shas))
 	for _, ref := range referrers {
 		refsBySHA[ref.sha] = append(refsBySHA[ref.sha], ref)
 	}
-	protected := make(map[string]string)
 	for start := 0; start < len(shas); start += archiveBlobBatchSize {
 		end := start + archiveBlobBatchSize
 		if end > len(shas) {
@@ -351,7 +396,7 @@ func (o *archiveCleanupOperation) archiveProtectedNames(
 		}
 		blobs, err := o.readBlobs(ctx, cloneDir, shas[start:end])
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, sha := range shas[start:end] {
 			content, ok := blobs[sha]
@@ -365,7 +410,36 @@ func (o *archiveCleanupOperation) archiveProtectedNames(
 			}
 		}
 	}
-	return protected, nil
+	return nil
+}
+
+// archiveExtendProtectedNames adds the links of every referrer the new commits
+// touched to the snapshot's carried protected-name map, so a page named by an
+// open referrer that appeared or changed after the previous head is protected
+// again without re-reading every referrer of the snapshot.
+func (o *archiveCleanupOperation) archiveExtendProtectedNames(
+	ctx context.Context,
+	cloneDir string,
+	snapshot *archiveSnapshot,
+	options ArchiveCleanupOptions,
+	changedPaths map[string]time.Time,
+) error {
+	goalsPrefix := snapshot.goalPrefix
+	topicsPrefix := archiveDirPrefix(options.TopicsDir)
+	referrers := make([]archiveReferrer, 0, len(changedPaths))
+	for entryPath := range changedPaths {
+		entry, ok := snapshot.entries[entryPath]
+		if !ok || entry.Type != "blob" || !strings.HasSuffix(entryPath, ".md") {
+			continue
+		}
+		if !archiveIsReferrerPath(snapshot.tasksPrefix, goalsPrefix, topicsPrefix, entryPath) {
+			continue
+		}
+		referrers = append(referrers, archiveReferrer{path: entryPath, sha: entry.SHA})
+	}
+	return o.archiveCollectReferrerBlobs(
+		ctx, cloneDir, snapshot, options, referrers, snapshot.protectedNames,
+	)
 }
 
 // archiveReferrer is one live page that may name a finished task page.
@@ -385,13 +459,20 @@ func archiveReferrerEntries(
 		if entry.Type != "blob" || !strings.HasSuffix(entryPath, ".md") {
 			continue
 		}
-		if isTopLevelTaskPath(snapshot.tasksPrefix, entryPath) ||
-			(goalsPrefix != "" && strings.HasPrefix(entryPath, goalsPrefix)) ||
-			(topicsPrefix != "" && strings.HasPrefix(entryPath, topicsPrefix)) {
+		if archiveIsReferrerPath(snapshot.tasksPrefix, goalsPrefix, topicsPrefix, entryPath) {
 			referrers = append(referrers, archiveReferrer{path: entryPath, sha: entry.SHA})
 		}
 	}
 	return referrers
+}
+
+// archiveIsReferrerPath reports whether entryPath is a page the open-referrer
+// scan reads: a live top-level task, a goal under goals_dir or a topic under
+// topics_dir.
+func archiveIsReferrerPath(tasksPrefix, goalsPrefix, topicsPrefix, entryPath string) bool {
+	return isTopLevelTaskPath(tasksPrefix, entryPath) ||
+		(goalsPrefix != "" && strings.HasPrefix(entryPath, goalsPrefix)) ||
+		(topicsPrefix != "" && strings.HasPrefix(entryPath, topicsPrefix))
 }
 
 // archiveReferrerSHAs returns the unique blob SHAs of the referrer pages.

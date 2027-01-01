@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	libtime "github.com/bborbe/time"
 	. "github.com/onsi/ginkgo/v2"
@@ -99,6 +100,63 @@ func archiveGitLogPaths(args []string) []string {
 		}
 	}
 	return nil
+}
+
+// archiveCallsAfterFirstPush returns the recorded git calls made after the
+// first push call, so a retry's steps can be asserted on their own.
+func archiveCallsAfterFirstPush(calls []archiveGitCall) []archiveGitCall {
+	for i, call := range calls {
+		if len(call.args) > 0 && call.args[0] == "push" {
+			return calls[i+1:]
+		}
+	}
+	return nil
+}
+
+// archiveGitLogRangeCalls returns the git log calls whose arguments name a
+// commit range (`from..to`), the delta walk a retry makes over the new commits.
+func archiveGitLogRangeCalls(calls []archiveGitCall) [][]string {
+	logs := make([][]string, 0)
+	for _, call := range calls {
+		if len(call.args) == 0 || call.args[0] != "log" {
+			continue
+		}
+		for _, arg := range call.args {
+			if strings.Contains(arg, "..") && !strings.HasPrefix(arg, "--") {
+				logs = append(logs, call.args)
+				break
+			}
+		}
+	}
+	return logs
+}
+
+// archiveGitLogWindowCalls returns the git log calls that filter by a time
+// window (`--since`), the fallback touched check.
+func archiveGitLogWindowCalls(calls []archiveGitCall) [][]string {
+	logs := make([][]string, 0)
+	for _, call := range calls {
+		if len(call.args) == 0 || call.args[0] != "log" {
+			continue
+		}
+		for _, arg := range call.args {
+			if strings.HasPrefix(arg, "--since=") {
+				logs = append(logs, call.args)
+				break
+			}
+		}
+	}
+	return logs
+}
+
+// archiveRemoteHeadParent returns the parent commit of the remote HEAD.
+func archiveRemoteHeadParent(ctx context.Context, remoteDir string) string {
+	out := archiveRunGitEnv(ctx, remoteDir, nil, "rev-list", "--parents", "-n", "1", "HEAD")
+	fields := strings.Fields(out)
+	if len(fields) < 2 {
+		return ""
+	}
+	return fields[1]
 }
 
 var _ = Describe("Archive cleanup rejecting remote", func() {
@@ -380,6 +438,145 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 			Expect(archiveGitLogCalls(f.runner.calls)).To(HaveLen(1))
 			expectArchiveMoved(ctx, f, "alpha", alphaContent, "2026/12/15")
 			expectArchiveMoved(ctx, f, "beta", betaContent, "2026/12/15")
+		},
+	)
+
+	It(
+		"Archive rejected push retry re-fetches the new head and re-applies the batch without a history walk",
+		func() {
+			f := newArchiveRulesFixture(ctx)
+			f.writePage("fallback", "status: in_progress\n")
+			f.commit(ctx, "2026-12-10T10:00:00Z", "started")
+			content := f.writePage("fallback", "status: completed\n")
+			f.commit(ctx, "2026-12-15T10:00:00Z", "completed")
+			f.writePage("open", "status: in_progress\n")
+			f.commit(ctx, "2026-12-20T10:00:00Z", "open referrer")
+			f.push(ctx)
+			oldHead := archiveRemoteHead(ctx, f.remoteDir)
+			openSHA := archiveRunGit(ctx, f.checkoutDir, "rev-parse", "HEAD:25 Tasks/open.md")
+
+			var concurrentHead string
+			triggered := false
+			trigger := &archiveTriggerPushRunner{
+				inner: f.runner,
+				trigger: func() {
+					if triggered {
+						return
+					}
+					triggered = true
+					f.writePage("concurrent", "status: in_progress\n")
+					concurrentHead = f.commit(ctx, "2026-12-23T11:30:00Z", "concurrent commit")
+					f.push(ctx)
+				},
+			}
+			operation := ops.NewArchiveCleanupOperation(f.clock, trigger)
+
+			result, err := operation.Execute(ctx, f.options())
+			Expect(err).To(BeNil())
+			Expect(triggered).To(BeTrue())
+			Expect(result.Attempts).To(Equal(2))
+			Expect(result.Moved).To(Equal(1))
+			Expect(result.Pushes).To(Equal(1))
+
+			// The retry rebuilt the commit on the head the concurrent commit created.
+			Expect(archiveRemoteHeadParent(ctx, f.remoteDir)).To(Equal(concurrentHead))
+			expectArchiveMoved(ctx, f, "fallback", content, "2026/12/15")
+
+			retryCalls := archiveCallsAfterFirstPush(f.runner.calls)
+			Expect(retryCalls).NotTo(BeEmpty())
+			// No full history walk and no touched walk on the retry: only the
+			// range walk over the commits between the two heads.
+			Expect(archiveGitLogCalls(retryCalls)).To(BeEmpty())
+			Expect(archiveGitLogWindowCalls(retryCalls)).To(BeEmpty())
+			rangeCalls := archiveGitLogRangeCalls(retryCalls)
+			Expect(rangeCalls).To(HaveLen(1))
+			Expect(rangeCalls[0]).To(ContainElement(oldHead + ".." + concurrentHead))
+			// The protected names were carried, not re-read: the unchanged
+			// referrer blob is never requested on the retry.
+			for _, call := range retryCalls {
+				if len(call.args) == 0 || call.args[0] != "cat-file" {
+					continue
+				}
+				Expect(string(call.stdin)).NotTo(ContainSubstring(openSHA))
+			}
+		},
+	)
+
+	It("Archive rejected push retry keeps a page live when an open referrer names it", func() {
+		f := newArchiveRulesFixture(ctx)
+		content := f.writePage("done", "status: completed\ncompleted_date: 2026-12-15\n")
+		f.writePage("ref", "status: in_progress\n")
+		f.commit(ctx, "2026-12-20T10:00:00Z", "seed")
+		f.push(ctx)
+
+		triggered := false
+		trigger := &archiveTriggerPushRunner{
+			inner: f.runner,
+			trigger: func() {
+				if triggered {
+					return
+				}
+				triggered = true
+				f.writePage("ref", "status: in_progress\nblocked_by:\n  - \"[[done]]\"\n")
+				f.commit(ctx, "2026-12-23T11:30:00Z", "referrer names done")
+				f.push(ctx)
+			},
+		}
+		operation := ops.NewArchiveCleanupOperation(f.clock, trigger)
+
+		result, err := operation.Execute(ctx, f.options())
+		Expect(err).To(BeNil())
+		Expect(triggered).To(BeTrue())
+		Expect(result.Moved).To(Equal(0))
+		Expect(result.Pushes).To(Equal(0))
+		Expect(result.Kept).To(HaveLen(1))
+		Expect(result.Kept[0].Name).To(Equal("done"))
+		Expect(
+			result.Kept[0].Reason,
+		).To(ContainSubstring("named by open task \"ref\" (blocked_by)"))
+		Expect(result.Skipped).To(BeEmpty())
+		expectArchiveNotMoved(ctx, f, "done", content)
+	})
+
+	It(
+		"Archive rejected push retry drops a fallback page touched inside the window by a commit in the range",
+		func() {
+			f := newArchiveRulesFixture(ctx)
+			f.writePage("fallback", "status: in_progress\n")
+			f.commit(ctx, "2026-12-10T10:00:00Z", "started")
+			content := f.writePage("fallback", "status: completed\n")
+			f.commit(ctx, "2026-12-15T10:00:00Z", "completed")
+			f.push(ctx)
+
+			triggered := false
+			trigger := &archiveTriggerPushRunner{
+				inner: f.runner,
+				trigger: func() {
+					if triggered {
+						return
+					}
+					triggered = true
+					// One commit inside the window edits the page and a second
+					// reverts it to the same blob, so only the window check can
+					// see the touch.
+					f.writePage("fallback", "status: completed\nnote: touched\n")
+					f.commit(ctx, "2026-12-23T11:20:00Z", "touch fallback")
+					f.writeRawPage("fallback", string(content))
+					f.commit(ctx, "2026-12-23T11:30:00Z", "revert fallback")
+					f.push(ctx)
+				},
+			}
+			operation := ops.NewArchiveCleanupOperation(f.clock, trigger)
+
+			result, err := operation.Execute(ctx, f.options())
+			Expect(err).To(BeNil())
+			Expect(triggered).To(BeTrue())
+			Expect(result.Moved).To(Equal(0))
+			Expect(result.Pushes).To(Equal(0))
+			Expect(result.Skipped).To(HaveLen(1))
+			Expect(result.Skipped[0].Name).To(Equal("fallback"))
+			Expect(result.Skipped[0].Reason).To(ContainSubstring("no longer eligible"))
+			expectArchiveNotMoved(ctx, f, "fallback", content)
 		},
 	)
 })

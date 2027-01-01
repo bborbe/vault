@@ -45,6 +45,15 @@ type archiveSnapshot struct {
 	// is unchanged; a fresh readSnapshot starts empty, so nothing carries over
 	// between runs.
 	fallbackFinishes map[string]archiveFinishCacheEntry
+	// fallbackTouched caches the fallback window check per page path for this
+	// run: present with true when a commit in the last after_days touched the
+	// page, present with false when the page was checked and no commit in the
+	// window touched it. archiveRefetchSnapshot carries the map into the new
+	// snapshot and marks every page a new commit inside the window touched, so
+	// a re-check after a rejected push never repeats the --full-history walk
+	// for a page whose history did not change; a fresh readSnapshot starts
+	// empty, so nothing carries over between runs.
+	fallbackTouched map[string]bool
 }
 
 // readSnapshot reads the fetched head tree once and indexes task pages and goals.
@@ -78,6 +87,7 @@ func (o *archiveCleanupOperation) readSnapshot(
 		goalByBase:        make(map[string]archiveTreeEntry),
 		goalBaseAmbiguous: make(map[string]bool),
 		fallbackFinishes:  make(map[string]archiveFinishCacheEntry),
+		fallbackTouched:   make(map[string]bool),
 	}
 	snapshot.indexTasks()
 	snapshot.indexGoals()

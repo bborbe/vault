@@ -7,6 +7,7 @@ package ops
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,9 +65,12 @@ func (o *archiveCleanupOperation) archiveProcessBatches(
 }
 
 // archiveProcessBatch builds and pushes one batch, retrying rejected pushes.
-// After a rejected push it re-fetches the branch and re-evaluates the batch
-// against the refetched snapshot, reusing the fallback finish times resolved
-// before the first push for every page whose blob did not change.
+// After a rejected push it re-fetches the branch and re-evaluates only the
+// batch against the refetched snapshot. The eligibility caches resolved before
+// the first push — the fallback finish times, the fallback window check and
+// the open-referrer protection — are carried into the refetched snapshot and
+// updated from the commits between the two heads only, so a retry re-validates
+// the batch in seconds instead of re-walking the whole history.
 func (o *archiveCleanupOperation) archiveProcessBatch(
 	ctx context.Context,
 	result *ArchiveCleanupResult,
@@ -125,7 +129,7 @@ func (o *archiveCleanupOperation) archiveProcessBatch(
 		if failureErr != nil || done {
 			return snapshot, needFullRecheck, failureErr
 		}
-		snapshot, err = o.archiveRefetchSnapshot(ctx, cloneDir, branch, options, snapshot)
+		snapshot, err = o.archiveRefetchSnapshot(ctx, cloneDir, branch, options, snapshot, now)
 		if err != nil {
 			return snapshot, needFullRecheck, err
 		}
@@ -211,15 +215,18 @@ func (o *archiveCleanupOperation) archiveRecordPushSuccess(
 }
 
 // archiveRefetchSnapshot fetches the branch again and reads its new tree. The
-// fallback finish times resolved earlier in the run are carried into the new
-// snapshot, so the re-check after a rejected push reuses them for every page
-// whose blob did not change.
+// eligibility caches resolved earlier in the run — the fallback finish times,
+// the fallback window check and the open-referrer protection — are carried
+// into the new snapshot and updated from the commits between the two heads
+// only, so the re-check after a rejected push is a fast delta instead of a
+// full re-walk.
 func (o *archiveCleanupOperation) archiveRefetchSnapshot(
 	ctx context.Context,
 	cloneDir string,
 	branch string,
 	options ArchiveCleanupOptions,
 	previous *archiveSnapshot,
+	now time.Time,
 ) (*archiveSnapshot, error) {
 	newHead, err := o.fetchBranch(ctx, cloneDir, branch)
 	if err != nil {
@@ -231,8 +238,172 @@ func (o *archiveCleanupOperation) archiveRefetchSnapshot(
 	}
 	if previous != nil {
 		snapshot.fallbackFinishes = previous.fallbackFinishes
+		if err := o.archiveCarryEligibilityCaches(
+			ctx, cloneDir, snapshot, previous, options, now,
+		); err != nil {
+			return nil, err
+		}
 	}
 	return snapshot, nil
+}
+
+// archiveCarryEligibilityCaches copies the previous snapshot's eligibility
+// caches into the refetched snapshot and applies the commits between the two
+// heads to them: a fallback page touched by a commit inside the after_days
+// window is marked touched, and a referrer the commits changed or added is
+// re-read so a newly open referrer protects its pages. A branch whose new head
+// does not descend from the previous head cannot be checked by a range, so the
+// carried caches are dropped and the re-check recomputes them from the new
+// head.
+func (o *archiveCleanupOperation) archiveCarryEligibilityCaches(
+	ctx context.Context,
+	cloneDir string,
+	snapshot *archiveSnapshot,
+	previous *archiveSnapshot,
+	options ArchiveCleanupOptions,
+	now time.Time,
+) error {
+	if previous.fallbackTouched != nil {
+		snapshot.fallbackTouched = make(map[string]bool, len(previous.fallbackTouched))
+		for pagePath, touched := range previous.fallbackTouched {
+			snapshot.fallbackTouched[pagePath] = touched
+		}
+	}
+	if previous.protectedNames != nil {
+		snapshot.protectedNames = make(map[string]string, len(previous.protectedNames))
+		for name, reason := range previous.protectedNames {
+			snapshot.protectedNames[name] = reason
+		}
+	}
+	if previous.head == snapshot.head {
+		return nil
+	}
+	descends, err := o.archiveHeadDescends(ctx, cloneDir, previous.head, snapshot.head)
+	if err != nil {
+		return err
+	}
+	if !descends {
+		snapshot.protectedNames = nil
+		snapshot.fallbackTouched = make(map[string]bool)
+		return nil
+	}
+	rangeTouched, err := o.archiveRangeTouchedPaths(ctx, cloneDir, previous.head, snapshot.head)
+	if err != nil {
+		return err
+	}
+	if len(rangeTouched) == 0 {
+		return nil
+	}
+	windowStart := now.Add(-time.Duration(options.AfterDays) * 24 * time.Hour)
+	for pagePath, touchedAt := range rangeTouched {
+		if _, checked := snapshot.fallbackTouched[pagePath]; !checked {
+			continue
+		}
+		if !touchedAt.Before(windowStart) {
+			snapshot.fallbackTouched[pagePath] = true
+		}
+	}
+	if snapshot.protectedNames != nil {
+		return o.archiveExtendProtectedNames(ctx, cloneDir, snapshot, options, rangeTouched)
+	}
+	return nil
+}
+
+// archiveHeadDescends reports whether toHead is a descendant of fromHead, so
+// the commits between the two heads are exactly the range fromHead..toHead.
+func (o *archiveCleanupOperation) archiveHeadDescends(
+	ctx context.Context,
+	cloneDir string,
+	fromHead string,
+	toHead string,
+) (bool, error) {
+	if fromHead == "" || toHead == "" || fromHead == toHead {
+		return fromHead == toHead, nil
+	}
+	if _, _, err := o.git.Run(
+		ctx, cloneDir, nil, nil, "merge-base", "--is-ancestor", fromHead, toHead,
+	); err != nil {
+		if ctx.Err() != nil {
+			return false, errors.Wrap(ctx, ctx.Err(), "check head ancestry")
+		}
+		return false, nil
+	}
+	return true, nil
+}
+
+// archiveRangeTouchedPaths returns every path touched by a commit between the
+// two heads, with the newest commit time that touched it. The walk is limited
+// to the range, which on a vault whose sync commits every few seconds is a
+// handful of commits. -m shows a merge commit's diff against each parent and
+// --full-history keeps every commit, so a path changed and reverted inside the
+// range is still listed.
+func (o *archiveCleanupOperation) archiveRangeTouchedPaths(
+	ctx context.Context,
+	cloneDir string,
+	fromHead string,
+	toHead string,
+) (map[string]time.Time, error) {
+	args := []string{
+		"log",
+		"--full-history",
+		"-m",
+		"--format=commit:%ct",
+		"--name-only",
+		"--no-renames",
+		"-z",
+		fromHead + ".." + toHead,
+	}
+	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, args...)
+	if err != nil {
+		return nil, errors.Wrapf(
+			ctx,
+			err,
+			"git log --full-history %s..%s: %s",
+			fromHead,
+			toHead,
+			strings.TrimSpace(string(stderr)),
+		)
+	}
+	return parseArchiveRangeTouched(ctx, stdout)
+}
+
+// parseArchiveRangeTouched parses the NUL-delimited output of
+// `git log --format=commit:%ct --name-only -z` into the newest commit time per
+// touched path.
+func parseArchiveRangeTouched(
+	ctx context.Context,
+	output []byte,
+) (map[string]time.Time, error) {
+	touched := make(map[string]time.Time)
+	var commitTime time.Time
+	hasTime := false
+	for i, raw := range strings.Split(string(output), "\x00") {
+		if err := archiveParseCtxError(ctx, i); err != nil {
+			return nil, err
+		}
+		token := strings.TrimLeft(raw, "\r\n")
+		if token == "" {
+			continue
+		}
+		if strings.HasPrefix(token, "commit:") {
+			seconds, parseErr := strconv.ParseInt(
+				strings.TrimPrefix(token, "commit:"), 10, 64,
+			)
+			if parseErr != nil {
+				return nil, errors.Wrapf(ctx, parseErr, "parse commit timestamp %q", token)
+			}
+			commitTime = time.Unix(seconds, 0).UTC()
+			hasTime = true
+			continue
+		}
+		if !hasTime {
+			continue
+		}
+		if existing, ok := touched[token]; !ok || commitTime.After(existing) {
+			touched[token] = commitTime
+		}
+	}
+	return touched, nil
 }
 
 // archiveHandlePushFailure decides whether a rejected push ends the batch
