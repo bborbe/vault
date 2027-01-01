@@ -149,6 +149,24 @@ func archiveGitLogWindowCalls(calls []archiveGitCall) [][]string {
 	return logs
 }
 
+// archiveGitLogFirstParentCalls returns the git log calls that list the
+// first-parent history, the grid resolver's commit listing.
+func archiveGitLogFirstParentCalls(calls []archiveGitCall) [][]string {
+	logs := make([][]string, 0)
+	for _, call := range calls {
+		if len(call.args) == 0 || call.args[0] != "log" {
+			continue
+		}
+		for _, arg := range call.args {
+			if arg == "--first-parent" {
+				logs = append(logs, call.args)
+				break
+			}
+		}
+	}
+	return logs
+}
+
 // archiveRemoteHeadParent returns the parent commit of the remote HEAD.
 func archiveRemoteHeadParent(ctx context.Context, remoteDir string) string {
 	out := archiveRunGitEnv(ctx, remoteDir, nil, "rev-list", "--parents", "-n", "1", "HEAD")
@@ -266,6 +284,9 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 			Expect(archiveGitLogPaths(logCalls[0])).To(Equal([]string{
 				":(literal)25 Tasks/fallback.md",
 			}))
+			retryCalls := archiveCallsAfterFirstPush(f.runner.calls)
+			Expect(archiveGitLogCalls(retryCalls)).To(BeEmpty())
+			Expect(archiveGitLogFirstParentCalls(retryCalls)).To(BeEmpty())
 			expectArchiveMoved(ctx, f, "fallback", content, "2026/12/15")
 		},
 	)
@@ -308,6 +329,11 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 			":(literal)25 Tasks/changed.md", ":(literal)25 Tasks/stable.md",
 		}))
 		Expect(archiveGitLogPaths(logCalls[1])).To(Equal([]string{
+			":(literal)25 Tasks/changed.md",
+		}))
+		retryLogCalls := archiveGitLogCalls(archiveCallsAfterFirstPush(f.runner.calls))
+		Expect(retryLogCalls).To(HaveLen(1))
+		Expect(archiveGitLogPaths(retryLogCalls[0])).To(Equal([]string{
 			":(literal)25 Tasks/changed.md",
 		}))
 		expectArchiveMoved(ctx, f, "changed", changedContent, "2026/12/15")
@@ -411,6 +437,13 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 			Expect(archiveGitLogPaths(logCalls[0])).To(Equal([]string{
 				":(literal)25 Tasks/" + name + ".md",
 			}))
+			for _, call := range logCalls {
+				pathspecs := archiveGitLogPaths(call)
+				Expect(pathspecs).To(ContainElement(":(literal)25 Tasks/" + name + ".md"))
+				for _, pathspec := range pathspecs {
+					Expect(strings.HasPrefix(pathspec, ":(literal)")).To(BeTrue(), pathspec)
+				}
+			}
 			expectArchiveMoved(ctx, f, name, content, "2026/12/15")
 		},
 	)
@@ -436,6 +469,9 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 			Expect(result.Pushes).To(Equal(2))
 			Expect(result.Attempts).To(Equal(3))
 			Expect(archiveGitLogCalls(f.runner.calls)).To(HaveLen(1))
+			Expect(
+				archiveGitLogCalls(archiveCallsAfterFirstPush(f.runner.calls)),
+			).To(BeEmpty())
 			expectArchiveMoved(ctx, f, "alpha", alphaContent, "2026/12/15")
 			expectArchiveMoved(ctx, f, "beta", betaContent, "2026/12/15")
 		},
@@ -487,6 +523,7 @@ var _ = Describe("Archive cleanup rejected push recheck", func() {
 			// No full history walk and no touched walk on the retry: only the
 			// range walk over the commits between the two heads.
 			Expect(archiveGitLogCalls(retryCalls)).To(BeEmpty())
+			Expect(archiveGitLogFirstParentCalls(retryCalls)).To(BeEmpty())
 			Expect(archiveGitLogWindowCalls(retryCalls)).To(BeEmpty())
 			rangeCalls := archiveGitLogRangeCalls(retryCalls)
 			Expect(rangeCalls).To(HaveLen(1))

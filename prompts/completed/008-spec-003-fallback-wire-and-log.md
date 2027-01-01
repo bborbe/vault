@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [003-archive-fast-finish-lookup]
+summary: Wired the first-parent grid resolver into the fallback finish-date lookup, logged lookup=grid with the dated count, removed the old chunk walk, added/adapted tests for the grid path, and extended the Unreleased changelog entry.
+execution_id: 59413c81-652b-56a5-9417-656e11317dee-exec-008-spec-003-fallback-wire-and-log
+dark-factory-version: dev
 created: "2027-01-01T22:05:00Z"
 queued: "2027-01-01T22:17:11Z"
+started: "2027-01-01T22:29:16Z"
+completed: "2027-01-01T22:40:09Z"
 branch: dark-factory/archive-fast-finish-lookup
 task: 59413c81-652b-56a5-9417-656e11317dee
 ---

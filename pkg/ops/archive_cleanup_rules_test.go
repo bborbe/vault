@@ -840,7 +840,7 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			},
 		)
 
-		It("Archive moves 1000 fallback pages in 50 history walk chunks", func() {
+		It("Archive moves 1000 fallback pages with the grid resolver", func() {
 			f := newArchiveRulesFixture(ctx)
 			const pageCount = 1000
 			openContent := archivePageContent("bulk", "status: in_progress\n")
@@ -862,13 +862,24 @@ var _ = Describe("Archive cleanup eligibility rules", func() {
 			Expect(err).To(BeNil())
 			Expect(result.Moved).To(Equal(pageCount))
 			Expect(result.Pushes).To(BeNumerically("<=", 5))
-
-			chunks := 0
-			for _, call := range archiveGitLogCalls(f.runner.calls) {
-				chunks++
-				Expect(archiveGitLogPaths(call)).To(HaveLen(20))
+			for _, move := range result.Moves {
+				Expect(move.FinishDate).To(Equal("2026-12-15"))
 			}
-			Expect(chunks).To(Equal(pageCount / 20))
+
+			firstParentCommits, convErr := strconv.Atoi(archiveRunGit(
+				ctx, f.checkoutDir, "rev-list", "--first-parent", "--count", "HEAD",
+			))
+			Expect(convErr).To(BeNil())
+			const gridIntervalSize = 128
+			maxRangeCalls := (firstParentCommits + gridIntervalSize - 1) / gridIntervalSize
+			logCalls := archiveGitLogCalls(f.runner.calls)
+			Expect(len(logCalls)).To(BeNumerically("<=", maxRangeCalls))
+			Expect(len(logCalls)).To(BeNumerically(">=", 1))
+			for _, call := range logCalls {
+				for _, pathspec := range archiveGitLogPaths(call) {
+					Expect(strings.HasPrefix(pathspec, ":(literal)")).To(BeTrue(), pathspec)
+				}
+			}
 
 			paths := archiveRemotePaths(ctx, f.remoteDir)
 			archived := 0

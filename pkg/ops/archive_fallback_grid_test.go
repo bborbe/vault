@@ -247,11 +247,12 @@ var _ = Describe("Archive fallback grid resolver", func() {
 		Expect(snapshot.fallbackFinishes).To(HaveKey("Tasks/started-then-done.md"))
 
 		ordinary := []string{"Tasks/started-then-done.md", "Tasks/added-terminal.md"}
-		pathSet := map[string]struct{}{
-			ordinary[0]: {},
-			ordinary[1]: {},
-		}
-		history, err := op.readArchiveHistory(ctx, repo.dir, snapshot.head, "Tasks", pathSet)
+		history, err := op.archiveGridRangeHistory(
+			ctx,
+			repo.dir,
+			archiveGridInterval{newerCommit: snapshot.head, root: true},
+			ordinary,
+		)
 		Expect(err).To(BeNil())
 		shas := collectArchiveHistorySHAs(history, ordinary)
 		blobs, err := op.readBlobs(ctx, repo.dir, shas)
@@ -332,7 +333,6 @@ var _ = Describe("Archive fallback grid resolver", func() {
 		Expect(logCount5).To(Equal(logCount60))
 		maxLogCount := (firstParentCommits+archiveGridIntervalSize-1)/archiveGridIntervalSize + 1
 		Expect(logCount60).To(BeNumerically("<=", maxLogCount))
-		Expect(logCount60).To(BeNumerically("<", 60/archiveHistoryPathspecLimit))
 		archiveGridExpectLiteralRangePathspecs(calls60)
 	})
 

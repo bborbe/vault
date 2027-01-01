@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -147,12 +148,19 @@ var _ = Describe("Archive cleanup scale fixture", func() {
 		Expect(archived).To(Equal(1000))
 		Expect(live).To(Equal(39000))
 
-		chunks := 0
-		for _, call := range archiveGitLogCalls(runner.calls) {
-			chunks++
-			Expect(archiveGitLogPaths(call)).To(HaveLen(20))
+		firstParentCommits, convErr := strconv.Atoi(archiveRunGit(
+			ctx, remoteDir, "rev-list", "--first-parent", "--count", seedHead,
+		))
+		Expect(convErr).To(BeNil())
+		const gridIntervalSize = 128
+		maxRangeCalls := (firstParentCommits + gridIntervalSize - 1) / gridIntervalSize
+		logCalls := archiveGitLogCalls(runner.calls)
+		Expect(len(logCalls)).To(BeNumerically("<=", maxRangeCalls))
+		for _, call := range logCalls {
+			for _, pathspec := range archiveGitLogPaths(call) {
+				Expect(strings.HasPrefix(pathspec, ":(literal)")).To(BeTrue(), pathspec)
+			}
 		}
-		Expect(chunks).To(Equal(50))
 
 		// The 40k-page eligibility walk reads page blobs in bounded cat-file
 		// batches so it never holds every page's content and parsed frontmatter
