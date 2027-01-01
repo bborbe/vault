@@ -1,8 +1,10 @@
 ---
-status: prompted
+status: completed
 approved: "2027-01-01T21:41:53Z"
 generating: "2027-01-01T21:46:52Z"
 prompted: "2027-01-01T22:02:14Z"
+verifying: "2027-01-01T22:42:10Z"
+completed: "2027-01-01T22:42:15Z"
 branch: dark-factory/archive-fast-finish-lookup
 task: 59413c81-652b-56a5-9417-656e11317dee
 ---
