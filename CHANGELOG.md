@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- feat: archive cleanup resolves undated finished pages with a first-parent grid lookup that dates a batch in a bounded number of git calls — the first-parent history is split into fixed commit intervals, each interval gets one tree diff and only intervals that changed a batch page run a range log, keeping the status-setting commit date and the budget deferral. The fallback finish-date lookup now uses this grid resolver instead of the 20-path chunk walk (removing the old walk), keeps the `after_days` touched guard, batch cap, hourly rotation and 25-minute budget, and logs `archive fallback lookup lookup=grid dated=<n>` once per resolved batch. Task: 59413c81-652b-56a5-9417-656e11317dee
+- feat: archive cleanup resolves undated finished pages with a first-parent grid finish-date lookup in a bounded number of git calls — the first-parent history is split into fixed commit intervals, each interval gets one tree diff and only intervals that changed a batch page run a range log; the finish date is the status-setting commit, and an edit after the finish does not move it. The fallback finish-date lookup keeps the hard rule that a page any commit touched inside `after_days` days is never moved, reports unresolved pages as waiting for a later run, and logs the lookup path and dated count (`archive fallback lookup lookup=grid dated=<n>`) once per resolved batch. Task: 59413c81-652b-56a5-9417-656e11317dee
 
 ## v0.13.3
 

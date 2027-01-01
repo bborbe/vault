@@ -1,8 +1,13 @@
 ---
-status: approved
+status: completed
 spec: [003-archive-fast-finish-lookup]
+summary: Updated the CHANGELOG `## Unreleased` bullet and created `docs/archive.md` documenting the first-parent grid finish-date lookup; `make precommit` and all verification greps pass.
+execution_id: 59413c81-652b-56a5-9417-656e11317dee-exec-009-spec-003-archive-docs
+dark-factory-version: dev
 created: "2027-01-01T22:05:00Z"
 queued: "2027-01-01T22:19:49Z"
+started: "2027-01-01T22:40:10Z"
+completed: "2027-01-01T22:42:10Z"
 branch: dark-factory/archive-fast-finish-lookup
 task: 59413c81-652b-56a5-9417-656e11317dee
 ---
