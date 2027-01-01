@@ -1182,16 +1182,8 @@ func archiveFinishFromHistory(
 		}
 		return archiveBlobStatus(ctx, content)
 	}
-	for _, entry := range entries {
-		if archiveIsZeroSHA(entry.newSHA) {
-			continue
-		}
-		if !archiveStatusTerminal(statusOf(entry.newSHA)) {
-			continue
-		}
-		if archiveIsZeroSHA(entry.oldSHA) || !archiveStatusTerminal(statusOf(entry.oldSHA)) {
-			return entry.commitTime, true
-		}
+	if finish, ok := archiveFinishTransition(entries, statusOf); ok {
+		return finish, true
 	}
 	return entries[0].commitTime, true
 }

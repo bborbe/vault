@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- feat: archive cleanup resolves undated finished pages with a first-parent grid lookup that dates a batch in a bounded number of git calls — the first-parent history is split into fixed commit intervals, each interval gets one tree diff and only intervals that changed a batch page run a range log, keeping the status-setting commit date and the budget deferral. Task: 59413c81-652b-56a5-9417-656e11317dee
+
 ## v0.13.3
 
 - fix: archive cleanup retries a rejected push in seconds instead of re-walking the history — the fallback window check (`git log --full-history --since`) and the open-referrer protection are cached on the snapshot and carried into the refetched snapshot, and only the commits between the previous head and the new head are applied to them: a fallback page touched by a commit inside the `after_days` window is marked touched, and a referrer those commits changed or added is re-read so a newly open referrer protects its pages. The batch is still re-validated against the new head (page presence and blob, goal status, protection, archive collisions) before the commit is rebuilt on the new head. Task: b0f34337-811d-4098-8b47-0b9ede4d22f3
