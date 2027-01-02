@@ -34,6 +34,7 @@ var _ = Describe("task set refusal for blocked_by", func() {
 			"personal",
 			"25 Tasks",
 			&mocks.OpenPullRequestLister{},
+			"",
 		)
 		mockTaskStorage.FindTaskByNameReturns(
 			domain.NewTask(
@@ -123,7 +124,7 @@ var _ = Describe("goal set refusal for blocked_by", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		mockGoalStorage = &mocks.GoalStorage{}
-		setOp = ops.NewGoalSetOperation(mockGoalStorage, libtime.NewCurrentDateTime())
+		setOp = ops.NewGoalSetOperation(mockGoalStorage, libtime.NewCurrentDateTime(), "")
 		mockGoalStorage.FindGoalByNameReturns(
 			domain.NewGoal(
 				map[string]any{"status": "next", "blocked_by": []any{"[[Blocker E]]"}},

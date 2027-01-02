@@ -420,6 +420,7 @@ var _ = Describe("List field task topics set refused", func() {
 			"personal",
 			cfg.TasksDir,
 			&mocks.OpenPullRequestLister{},
+			"",
 		)
 
 		err = setOp.Execute(ctx, vaultPath, "Alpha", "topics", "[[T]]", "", "", "", false)
@@ -599,6 +600,7 @@ func listFieldTaskSet(
 		"personal",
 		cfg.TasksDir,
 		&mocks.OpenPullRequestLister{},
+		"",
 	).Execute(ctx, vaultPath, "Alpha", key, value, "", "", "", force)
 }
 
@@ -607,6 +609,7 @@ func listFieldGoalSet(
 ) error {
 	return ops.NewGoalSetOperation(
 		storage.NewGoalStorage(cfg), libtime.NewCurrentDateTime(),
+		"",
 	).Execute(ctx, vaultPath, "Alpha", key, value, "", "", "")
 }
 
@@ -615,6 +618,7 @@ func listFieldTopicSet(
 ) error {
 	return ops.NewTopicSetOperation(
 		storage.NewTopicStorage(cfg), libtime.NewCurrentDateTime(),
+		"",
 	).Execute(ctx, vaultPath, "Alpha", key, value, "", "", "")
 }
 

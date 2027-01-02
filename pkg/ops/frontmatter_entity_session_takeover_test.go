@@ -61,7 +61,7 @@ var _ = Describe("goal/topic set session take-over", func() {
 		BeforeEach(func() {
 			mockGoalStorage = &mocks.GoalStorage{}
 			mockGoalStorage.WriteGoalReturns(nil)
-			setOp = ops.NewGoalSetOperation(mockGoalStorage, pinned)
+			setOp = ops.NewGoalSetOperation(mockGoalStorage, pinned, "")
 			seedGoal(map[string]any{"status": "active"})
 			bind = func(value string) error {
 				return setOp.Execute(
@@ -205,7 +205,7 @@ var _ = Describe("goal/topic set session take-over", func() {
 		BeforeEach(func() {
 			mockTopicStorage = &mocks.TopicStorage{}
 			mockTopicStorage.WriteTopicReturns(nil)
-			setOp = ops.NewTopicSetOperation(mockTopicStorage, pinned)
+			setOp = ops.NewTopicSetOperation(mockTopicStorage, pinned, "")
 			seedTopic(map[string]any{"status": "active"})
 			bind = func(value string) error {
 				return setOp.Execute(
@@ -362,7 +362,7 @@ body line
 		It("persists the displaced owner and the new owner in one write", func() {
 			cfg := &storage.Config{GoalsDir: "23 Goals"}
 			Expect(
-				ops.NewGoalSetOperation(storage.NewGoalStorage(cfg), pinned).
+				ops.NewGoalSetOperation(storage.NewGoalStorage(cfg), pinned, "").
 					Execute(ctx, vaultPath, "Alpha", "claude_session_id", sessionB, "", "", ""),
 			).To(Succeed())
 

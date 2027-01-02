@@ -54,6 +54,7 @@ var _ = Describe("FrontmatterSetOperation session take-over", func() {
 			"personal",
 			"25 Tasks",
 			&mocks.OpenPullRequestLister{},
+			"",
 		)
 
 		seedTask(map[string]any{"status": "in_progress"})

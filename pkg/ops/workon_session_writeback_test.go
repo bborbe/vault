@@ -172,6 +172,7 @@ body
 				nil,
 				nil,
 				noopStoredAnswerReader{},
+				"",
 			)
 
 			result, err := workOnOp.Execute(
@@ -258,6 +259,7 @@ body
 				func() string { return pinnedSessionID },
 				starter,
 				nil,
+				"",
 			)
 
 			result, err := goalWorkOnOp.Execute(
@@ -349,6 +351,7 @@ body
 					nil,
 					nil,
 					noopStoredAnswerReader{},
+					"",
 				)
 
 				// The rollback is caller-side (handleClaudeSession/Execute), so it must be
@@ -454,6 +457,7 @@ body
 					nil,
 					nil,
 					noopStoredAnswerReader{},
+					"",
 				)
 
 				// The retain is caller-side (handleClaudeSession/Execute): the pre-spawn
@@ -540,6 +544,7 @@ body
 					nil,
 					nil,
 					noopStoredAnswerReader{},
+					"",
 				)
 
 				result, err := workOnOp.Execute(

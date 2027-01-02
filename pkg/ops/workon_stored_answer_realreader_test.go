@@ -97,6 +97,7 @@ var _ = Describe("WorkOnOperation stored answer surfacing with the real reader",
 			mockResumer,
 			nil,
 			reader,
+			"",
 		)
 		result, err = workOnOp.Execute(
 			ctx,

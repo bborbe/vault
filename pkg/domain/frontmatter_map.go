@@ -190,21 +190,35 @@ func BlockedByIsScalar(raw any) bool {
 	}
 }
 
-// Set stores value under key. A nil value is equivalent to Delete.
+// Set stores value under key. A nil value is equivalent to Delete, and so is an
+// empty claude_session_host: an unknown host is an absent key, never a blank one.
+//
+// Changing claude_session_id drops claude_session_host: the host describes the
+// session the id names, so it must not outlive that id. The rule lives here, below
+// every typed setter, so no writer can leave a stale host behind. A writer that
+// knows the new host records it afterwards with SetClaudeSessionHost.
 func (f *FrontmatterMap) Set(key string, value any) {
+	if value == nil || (key == claudeSessionHostKey && value == "") {
+		f.Delete(key)
+		return
+	}
 	if f.data == nil {
 		f.data = make(map[string]any)
 	}
-	if value == nil {
-		delete(f.data, key)
-		return
-	}
+	previous := f.GetString(key)
 	f.data[key] = value
+	if key == claudeSessionIDKey && f.GetString(key) != previous {
+		delete(f.data, claudeSessionHostKey)
+	}
 }
 
 // Delete removes key from the map. No-op if key is absent.
+// Removing claude_session_id also removes claude_session_host, see Set.
 func (f *FrontmatterMap) Delete(key string) {
 	delete(f.data, key)
+	if key == claudeSessionIDKey {
+		delete(f.data, claudeSessionHostKey)
+	}
 }
 
 // Keys returns all keys present in the map, in no guaranteed order.

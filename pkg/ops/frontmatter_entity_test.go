@@ -166,7 +166,7 @@ var _ = Describe("NewGoalSetOperation", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		mockGoalStorage = &mocks.GoalStorage{}
-		setOp = ops.NewGoalSetOperation(mockGoalStorage, libtime.NewCurrentDateTime())
+		setOp = ops.NewGoalSetOperation(mockGoalStorage, libtime.NewCurrentDateTime(), "")
 		vaultPath = "/path/to/vault"
 		goalName = "my-goal"
 
@@ -1382,7 +1382,7 @@ var _ = Describe("NewTopicSetOperation", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		mockTopicStorage = &mocks.TopicStorage{}
-		setOp = ops.NewTopicSetOperation(mockTopicStorage, libtime.NewCurrentDateTime())
+		setOp = ops.NewTopicSetOperation(mockTopicStorage, libtime.NewCurrentDateTime(), "")
 		vaultPath = "/path/to/vault"
 		topicName = "my-topic"
 		key = "status"
@@ -2067,7 +2067,7 @@ body line
 
 		cfg := &storage.Config{GoalsDir: "23 Goals"}
 		goalStore := storage.NewGoalStorage(cfg)
-		setOp = ops.NewGoalSetOperation(goalStore, pinned)
+		setOp = ops.NewGoalSetOperation(goalStore, pinned, "")
 		clearOp = ops.NewGoalClearOperation(goalStore)
 	})
 
@@ -2247,7 +2247,7 @@ body line
 		Expect(os.WriteFile(topicPath, []byte(topicFixture), 0600)).To(Succeed())
 
 		topicStore := storage.NewTopicStorage(&storage.Config{TopicsDir: "23 Topics"})
-		setOp = ops.NewTopicSetOperation(topicStore, pinned)
+		setOp = ops.NewTopicSetOperation(topicStore, pinned, "")
 		clearOp = ops.NewTopicClearOperation(topicStore)
 	})
 

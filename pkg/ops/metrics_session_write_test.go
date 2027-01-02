@@ -34,6 +34,7 @@ var _ = Describe("task set refusal for metrics_sessions", func() {
 			"personal",
 			"25 Tasks",
 			&mocks.OpenPullRequestLister{},
+			"",
 		)
 		mockTaskStorage.FindTaskByNameReturns(
 			domain.NewTask(

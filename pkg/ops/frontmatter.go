@@ -69,6 +69,7 @@ func NewFrontmatterSetOperation(
 	publisher EscalationPublisher,
 	vaultName, tasksDir string,
 	openPullRequestLister OpenPullRequestLister,
+	sessionHost domain.SessionHost,
 ) FrontmatterSetOperation {
 	return &frontmatterSetOperation{
 		taskStorage:           taskStorage,
@@ -77,6 +78,7 @@ func NewFrontmatterSetOperation(
 		vaultName:             vaultName,
 		tasksDir:              tasksDir,
 		openPullRequestLister: openPullRequestLister,
+		sessionHost:           sessionHost,
 	}
 }
 
@@ -87,6 +89,7 @@ type frontmatterSetOperation struct {
 	vaultName             string
 	tasksDir              string
 	openPullRequestLister OpenPullRequestLister
+	sessionHost           domain.SessionHost
 }
 
 // Execute sets the value of a frontmatter field on a task.
@@ -143,6 +146,7 @@ func (o *frontmatterSetOperation) Execute(
 
 	// Read the assignee before the mutation; set assignee "" keeps the key present and empty.
 	previousAssignee := task.Assignee()
+	previousSessionID := task.ClaudeSessionID()
 
 	// The displaced owner must be appended before SetField overwrites it, so the
 	// single WriteTask below persists the new id and the recorded outgoing id
@@ -175,6 +179,7 @@ func (o *frontmatterSetOperation) Execute(
 		}
 		return errors.Wrap(ctx, err, "set field")
 	}
+	stampSessionHost(&task.FrontmatterMap, key, previousSessionID, o.sessionHost)
 
 	if err := o.taskStorage.WriteTask(ctx, vaultPath, task); err != nil {
 		return errors.Wrap(ctx, err, "write task")

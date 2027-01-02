@@ -30,6 +30,7 @@ The frontmatter is a YAML block between two `---` lines at the top of the file. 
 | `last_completed` | Last completion marker. |
 | `last_completed_date` | Last completion date. |
 | `claude_session_id` | Session working this task. |
+| `claude_session_host` | Machine that created `claude_session_id`: a short host name or `k8s/<cluster>`. Absent means unknown. |
 | `tags` | Frontmatter tag list. |
 | `metrics_sessions` | List of `{session_id, started_at}` work-on run records. |
 | `metrics_completed_at` | Completion timestamp. |

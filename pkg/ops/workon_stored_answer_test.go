@@ -77,6 +77,7 @@ var _ = Describe("WorkOnOperation stored answer surfacing", func() {
 			mockResumer,
 			nil,
 			reader,
+			"",
 		)
 		result, err = workOnOp.Execute(
 			ctx,
