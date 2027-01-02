@@ -230,7 +230,11 @@ func persistTopicSessionID(
 		}
 		refreshed.SetClaudeSessionHost(sessionHost)
 	case sessionID:
-		// The binding session already owns the page; nothing to record.
+		// The child's own session-connect already bound the page. It may not have
+		// named a host, and this process started it, so the host is known here.
+		if refreshed.ClaudeSessionHost() == "" {
+			refreshed.SetClaudeSessionHost(sessionHost)
+		}
 	default:
 		refreshed.AppendMetricsSession(domain.MetricsSession{
 			SessionID: sessionID,

@@ -247,6 +247,25 @@ var _ = Describe("claude_session_host on disk", func() {
 			Entry("topic", "23 Topics"),
 		)
 
+		DescribeTable("records the host when the child wrote the session id without one",
+			func(dir string) {
+				path := writePage(dir, "phase: planning\n")
+				starter.StartSessionStub = func(
+					context.Context, string, string, string, string, bool,
+				) error {
+					writePage(dir, "phase: planning\nclaude_session_id: "+sessionB+"\n")
+					return nil
+				}
+				Expect(workOn(dir)).To(Succeed())
+				Expect(readPage(path)).To(And(
+					ContainSubstring("claude_session_id: "+sessionB+"\n"),
+					ContainSubstring("claude_session_host: burn\n"),
+				))
+			},
+			Entry("goal", "24 Goals"),
+			Entry("topic", "23 Topics"),
+		)
+
 		It("leaves no host behind when the task session fails to start", func() {
 			path := writePage("25 Tasks", "phase: planning\n")
 			starter.StartSessionReturns(errors.New(ctx, "spawn failed"))
