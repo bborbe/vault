@@ -38,6 +38,7 @@ func NewGoalWorkOnOperation(
 	uuidGenerator func() string,
 	starter ClaudeSessionStarter,
 	resumer ClaudeResumer,
+	sessionHost domain.SessionHost,
 ) GoalWorkOnOperation {
 	return &goalWorkOnOperation{
 		goalStorage:     goalStorage,
@@ -45,6 +46,7 @@ func NewGoalWorkOnOperation(
 		uuidGenerator:   uuidGenerator,
 		starter:         starter,
 		resumer:         resumer,
+		sessionHost:     sessionHost,
 	}
 }
 
@@ -54,6 +56,7 @@ type goalWorkOnOperation struct {
 	uuidGenerator   func() string
 	starter         ClaudeSessionStarter
 	resumer         ClaudeResumer
+	sessionHost     domain.SessionHost
 }
 
 // Execute marks a goal as in_progress, assigns it, and starts or resumes a Claude session.
@@ -232,6 +235,7 @@ func persistGoalSessionID(
 	sessionID string,
 	startedAt libtime.DateOrDateTime,
 	goalStorage storage.GoalStorage,
+	sessionHost domain.SessionHost,
 ) (string, error) {
 	refreshed, err := goalStorage.FindGoalByName(ctx, vaultPath, goalName)
 	if err != nil {
@@ -240,6 +244,7 @@ func persistGoalSessionID(
 	switch stored := refreshed.ClaudeSessionID(); stored {
 	case "":
 		refreshed.SetClaudeSessionID(sessionID)
+		refreshed.SetClaudeSessionHost(sessionHost)
 	case sessionID:
 		// The binding session already owns the page; nothing to record.
 	default:
@@ -294,6 +299,7 @@ func (g *goalWorkOnOperation) handleClaudeSession(
 			sessionID,
 			startedAt,
 			g.goalStorage,
+			g.sessionHost,
 		)
 		return sessionID, err
 	}
@@ -313,6 +319,7 @@ func (g *goalWorkOnOperation) handleClaudeSession(
 		sessionID,
 		startedAt,
 		g.goalStorage,
+		g.sessionHost,
 	)
 	return sessionID, err
 }

@@ -62,7 +62,7 @@ var _ = Describe("goal and topic session rebind", func() {
 
 		persist := func() (string, error) {
 			return ops.PersistGoalSessionID(
-				ctx, "/vault", "Rebind Goal", pinnedSessionID, startedAt, mockGoalStorage,
+				ctx, "/vault", "Rebind Goal", pinnedSessionID, startedAt, mockGoalStorage, "",
 			)
 		}
 
@@ -171,7 +171,7 @@ var _ = Describe("goal and topic session rebind", func() {
 
 		persist := func() (string, error) {
 			return ops.PersistTopicSessionID(
-				ctx, "/vault", "Rebind Topic", pinnedSessionID, startedAt, mockTopicStorage,
+				ctx, "/vault", "Rebind Topic", pinnedSessionID, startedAt, mockTopicStorage, "",
 			)
 		}
 
@@ -306,6 +306,7 @@ var _ = Describe("goal and topic session rebind", func() {
 					func() string { return pinnedSessionID },
 					mockStarter,
 					mockResumer,
+					"",
 				)
 			})
 
@@ -397,6 +398,7 @@ var _ = Describe("goal and topic session rebind", func() {
 					func() string { return pinnedSessionID },
 					mockStarter,
 					mockResumer,
+					"",
 				)
 			})
 
@@ -481,7 +483,7 @@ body
 `), 0600)).To(Succeed())
 
 			id, err := ops.PersistGoalSessionID(
-				ctx, vaultPath, "Rebind Goal", pinnedSessionID, startedAt, goalStore,
+				ctx, vaultPath, "Rebind Goal", pinnedSessionID, startedAt, goalStore, "",
 			)
 
 			Expect(err).To(BeNil())
@@ -508,7 +510,7 @@ body
 `), 0600)).To(Succeed())
 
 			id, err := ops.PersistTopicSessionID(
-				ctx, vaultPath, "Rebind Topic", pinnedSessionID, startedAt, topicStore,
+				ctx, vaultPath, "Rebind Topic", pinnedSessionID, startedAt, topicStore, "",
 			)
 
 			Expect(err).To(BeNil())
@@ -534,7 +536,7 @@ body
 `), 0600)).To(Succeed())
 
 			_, err := ops.PersistGoalSessionID(
-				ctx, vaultPath, "Fresh Goal", pinnedSessionID, startedAt, goalStore,
+				ctx, vaultPath, "Fresh Goal", pinnedSessionID, startedAt, goalStore, "",
 			)
 
 			Expect(err).To(BeNil())
@@ -554,7 +556,7 @@ body
 `), 0600)).To(Succeed())
 
 			_, err := ops.PersistTopicSessionID(
-				ctx, vaultPath, "Fresh Topic", pinnedSessionID, startedAt, topicStore,
+				ctx, vaultPath, "Fresh Topic", pinnedSessionID, startedAt, topicStore, "",
 			)
 
 			Expect(err).To(BeNil())

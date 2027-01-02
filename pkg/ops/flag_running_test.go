@@ -53,6 +53,7 @@ var _ = Describe("flag and running", func() {
 			"personal",
 			"25 Tasks",
 			&mocks.OpenPullRequestLister{},
+			"",
 		)
 		clearOp := ops.NewFrontmatterClearOperation(store, publisher, "personal", "25 Tasks")
 		return page{
@@ -74,7 +75,7 @@ var _ = Describe("flag and running", func() {
 		store := &mocks.GoalStorage{}
 		goal := domain.NewGoal(newData(), meta, domain.Content(""))
 		store.FindGoalByNameReturns(goal, nil)
-		setOp := ops.NewGoalSetOperation(store, libtime.NewCurrentDateTime())
+		setOp := ops.NewGoalSetOperation(store, libtime.NewCurrentDateTime(), "")
 		clearOp := ops.NewGoalClearOperation(store)
 		return page{
 			set: func(key, value, actor string) error {
@@ -94,7 +95,7 @@ var _ = Describe("flag and running", func() {
 		store := &mocks.TopicStorage{}
 		topic := domain.NewTopic(newData(), meta, domain.Content(""))
 		store.FindTopicByNameReturns(topic, nil)
-		setOp := ops.NewTopicSetOperation(store, libtime.NewCurrentDateTime())
+		setOp := ops.NewTopicSetOperation(store, libtime.NewCurrentDateTime(), "")
 		clearOp := ops.NewTopicClearOperation(store)
 		return page{
 			set: func(key, value, actor string) error {

@@ -137,6 +137,7 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 					store, store, store, libtime.NewCurrentDateTime(),
 					func() string { return "123e4567-e89b-12d3-a456-426614174000" },
 					starter, &mocks.ClaudeResumer{}, nil, nil,
+					"",
 				)
 				_, err := op.Execute(
 					ctx, vaultPath, "Archived", "bborbe", "vault-a", false,
@@ -161,6 +162,7 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 				op := ops.NewFrontmatterSetOperation(
 					store, libtime.NewCurrentDateTime(), &mocks.EscalationPublisher{},
 					"vault-a", "Tasks", &mocks.OpenPullRequestLister{},
+					"",
 				)
 				return op.Execute(
 					ctx, vaultPath, "Archived", "priority", "1", "", "", "", false,
@@ -173,6 +175,7 @@ var _ = Describe("WriteTask archived status rule across callers", func() {
 				op := ops.NewFrontmatterSetOperation(
 					store, libtime.NewCurrentDateTime(), &mocks.EscalationPublisher{},
 					"vault-a", "Tasks", &mocks.OpenPullRequestLister{},
+					"",
 				)
 				return op.Execute(
 					ctx, vaultPath, "Archived", "status", "in_progress", "", "", "", false,

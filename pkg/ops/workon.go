@@ -49,6 +49,7 @@ func NewWorkOnOperation(
 	resumer ClaudeResumer,
 	launcherFactory LauncherFactory,
 	answerReader attention.StoredAnswerReader,
+	sessionHost domain.SessionHost,
 ) WorkOnOperation {
 	return &workOnOperation{
 		taskStorage:      taskStorage,
@@ -60,6 +61,7 @@ func NewWorkOnOperation(
 		resumer:          resumer,
 		launcherFactory:  launcherFactory,
 		answerReader:     answerReader,
+		sessionHost:      sessionHost,
 	}
 }
 
@@ -73,6 +75,7 @@ type workOnOperation struct {
 	resumer          ClaudeResumer
 	launcherFactory  LauncherFactory
 	answerReader     attention.StoredAnswerReader
+	sessionHost      domain.SessionHost
 }
 
 // Execute marks a task as in_progress, assigns it, and starts or resumes a Claude
@@ -519,6 +522,7 @@ func persistSessionAndMetrics(
 	sessionID string,
 	startedAt libtime.DateOrDateTime,
 	taskStorage storage.TaskStorage,
+	sessionHost domain.SessionHost,
 ) (string, error) {
 	refreshed, err := taskStorage.FindTaskByName(ctx, vaultPath, taskName)
 	if err != nil {
@@ -526,6 +530,7 @@ func persistSessionAndMetrics(
 	}
 	if refreshed.ClaudeSessionID() == "" {
 		refreshed.SetClaudeSessionID(sessionID)
+		refreshed.SetClaudeSessionHost(sessionHost)
 	}
 	refreshed.AppendMetricsSession(domain.MetricsSession{
 		SessionID: sessionID,
@@ -590,6 +595,7 @@ func (w *workOnOperation) handleClaudeSession(
 			existing,
 			startedAt,
 			w.taskStorage,
+			"", // an existing session may come from another machine
 		)
 		return sessionID, err
 	}
@@ -608,7 +614,7 @@ func (w *workOnOperation) handleClaudeSession(
 	// scan. persistSessionAndMetrics re-reads before writing, so this never reverts
 	// concurrent edits to the same vault file.
 	startedAt := libtime.DateOrDateTime(w.currentDateTime.Now().Time())
-	if _, err := persistSessionAndMetrics(ctx, vaultPath, task.Name, sessionID, startedAt, w.taskStorage); err != nil {
+	if _, err := persistSessionAndMetrics(ctx, vaultPath, task.Name, sessionID, startedAt, w.taskStorage, w.sessionHost); err != nil {
 		return "", errors.Wrap(ctx, err, "persist claude session before spawn")
 	}
 	if err := starter.StartSession(ctx, sessionID, prompt, sessionDir, task.Name, isInteractive); err != nil {

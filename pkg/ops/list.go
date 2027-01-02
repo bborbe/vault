@@ -46,24 +46,25 @@ type listOperation struct {
 
 // TaskListItem represents a task in list output.
 type TaskListItem struct {
-	Name            string   `json:"name"`
-	Status          string   `json:"status"`
-	Assignee        string   `json:"assignee,omitempty"`
-	Priority        int      `json:"priority,omitempty"`
-	Vault           string   `json:"vault"`
-	Category        string   `json:"category,omitempty"`
-	Recurring       string   `json:"recurring,omitempty"`
-	DeferDate       string   `json:"defer_date,omitempty"`
-	PlannedDate     string   `json:"planned_date,omitempty"`
-	DueDate         string   `json:"due_date,omitempty"`
-	ClaudeSessionID string   `json:"claude_session_id,omitempty"`
-	Phase           string   `json:"phase,omitempty"`
-	ModifiedDate    string   `json:"modified_date,omitempty"`
-	CompletedDate   string   `json:"completed_date,omitempty"`
-	Goals           []string `json:"goals,omitempty"`
-	Flag            bool     `json:"flag,omitempty"`
-	FlagSetBy       string   `json:"flag_set_by,omitempty"`
-	FlagSetAt       string   `json:"flag_set_at,omitempty"`
+	Name              string   `json:"name"`
+	Status            string   `json:"status"`
+	Assignee          string   `json:"assignee,omitempty"`
+	Priority          int      `json:"priority,omitempty"`
+	Vault             string   `json:"vault"`
+	Category          string   `json:"category,omitempty"`
+	Recurring         string   `json:"recurring,omitempty"`
+	DeferDate         string   `json:"defer_date,omitempty"`
+	PlannedDate       string   `json:"planned_date,omitempty"`
+	DueDate           string   `json:"due_date,omitempty"`
+	ClaudeSessionID   string   `json:"claude_session_id,omitempty"`
+	ClaudeSessionHost string   `json:"claude_session_host,omitempty"`
+	Phase             string   `json:"phase,omitempty"`
+	ModifiedDate      string   `json:"modified_date,omitempty"`
+	CompletedDate     string   `json:"completed_date,omitempty"`
+	Goals             []string `json:"goals,omitempty"`
+	Flag              bool     `json:"flag,omitempty"`
+	FlagSetBy         string   `json:"flag_set_by,omitempty"`
+	FlagSetAt         string   `json:"flag_set_at,omitempty"`
 	// Stopped reports whether the page says its session is not running
 	// (`running: false`). A listed item is false by construction — a stood-down
 	// row is omitted — and the field is kept for the read models that carry it.
@@ -144,14 +145,15 @@ func buildTaskListItem(
 	archived bool,
 ) TaskListItem {
 	item := TaskListItem{
-		Name:            task.Name,
-		Status:          string(task.Status()),
-		Assignee:        task.Assignee(),
-		Priority:        int(task.Priority()),
-		Vault:           vaultName,
-		Category:        task.PageType(),
-		Recurring:       task.Recurring(),
-		ClaudeSessionID: task.ClaudeSessionID(),
+		Name:              task.Name,
+		Status:            string(task.Status()),
+		Assignee:          task.Assignee(),
+		Priority:          int(task.Priority()),
+		Vault:             vaultName,
+		Category:          task.PageType(),
+		Recurring:         task.Recurring(),
+		ClaudeSessionID:   task.ClaudeSessionID(),
+		ClaudeSessionHost: task.ClaudeSessionHost().String(),
 		Phase: func() string {
 			if task.Phase() != nil {
 				return task.Phase().String()

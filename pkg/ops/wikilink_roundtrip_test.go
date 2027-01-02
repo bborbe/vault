@@ -120,6 +120,7 @@ body
 				&mocks.EscalationPublisher{},
 				"personal", "25 Tasks",
 				&mocks.OpenPullRequestLister{},
+				"",
 			).Execute(ctx, vaultPath, name, key, value, "", "", "", false)
 		}),
 		Entry("goal", "23 Goals", func(
@@ -128,6 +129,7 @@ body
 			return ops.NewGoalSetOperation(
 				storage.NewGoalStorage(cfg),
 				libtime.NewCurrentDateTime(),
+				"",
 			).Execute(ctx, vaultPath, name, key, value, "", "", "")
 		}),
 		Entry("theme", "21 Themes", func(

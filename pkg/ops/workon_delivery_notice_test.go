@@ -72,6 +72,7 @@ var _ = Describe("WorkOnOperation delivery notice", func() {
 			mockResumer,
 			nil,
 			reader,
+			"",
 		)
 		return workOnOp.Execute(
 			ctx,

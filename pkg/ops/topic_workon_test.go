@@ -46,6 +46,7 @@ var _ = Describe("TopicWorkOnOperation", func() {
 			func() string { return pinnedSessionID },
 			mockStarter,
 			mockResumer,
+			"",
 		)
 		vaultPath = "/path/to/vault"
 		topicName = "my-topic"
@@ -214,6 +215,7 @@ var _ = Describe("TopicWorkOnOperation", func() {
 				func() string { return pinnedSessionID },
 				nil,
 				nil,
+				"",
 			)
 		})
 

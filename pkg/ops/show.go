@@ -41,27 +41,28 @@ type showOperation struct {
 
 // TaskDetail contains full task information for JSON output.
 type TaskDetail struct {
-	Name            string   `json:"name"`
-	Status          string   `json:"status"`
-	Phase           string   `json:"phase,omitempty"`
-	Assignee        string   `json:"assignee,omitempty"`
-	Priority        int      `json:"priority,omitempty"`
-	Category        string   `json:"category,omitempty"`
-	Recurring       string   `json:"recurring,omitempty"`
-	DeferDate       string   `json:"defer_date,omitempty"`
-	PlannedDate     string   `json:"planned_date,omitempty"`
-	DueDate         string   `json:"due_date,omitempty"`
-	ClaudeSessionID string   `json:"claude_session_id,omitempty"`
-	Goals           []string `json:"goals,omitempty"`
-	Description     string   `json:"description,omitempty"`
-	Content         string   `json:"content"`
-	ModifiedDate    string   `json:"modified_date,omitempty"`
-	CompletedDate   string   `json:"completed_date,omitempty"`
-	FilePath        string   `json:"file_path"`
-	Vault           string   `json:"vault"`
-	Flag            bool     `json:"flag,omitempty"`
-	FlagSetBy       string   `json:"flag_set_by,omitempty"`
-	FlagSetAt       string   `json:"flag_set_at,omitempty"`
+	Name              string   `json:"name"`
+	Status            string   `json:"status"`
+	Phase             string   `json:"phase,omitempty"`
+	Assignee          string   `json:"assignee,omitempty"`
+	Priority          int      `json:"priority,omitempty"`
+	Category          string   `json:"category,omitempty"`
+	Recurring         string   `json:"recurring,omitempty"`
+	DeferDate         string   `json:"defer_date,omitempty"`
+	PlannedDate       string   `json:"planned_date,omitempty"`
+	DueDate           string   `json:"due_date,omitempty"`
+	ClaudeSessionID   string   `json:"claude_session_id,omitempty"`
+	ClaudeSessionHost string   `json:"claude_session_host,omitempty"`
+	Goals             []string `json:"goals,omitempty"`
+	Description       string   `json:"description,omitempty"`
+	Content           string   `json:"content"`
+	ModifiedDate      string   `json:"modified_date,omitempty"`
+	CompletedDate     string   `json:"completed_date,omitempty"`
+	FilePath          string   `json:"file_path"`
+	Vault             string   `json:"vault"`
+	Flag              bool     `json:"flag,omitempty"`
+	FlagSetBy         string   `json:"flag_set_by,omitempty"`
+	FlagSetAt         string   `json:"flag_set_at,omitempty"`
 	// OpenQuestions lists the task's Open Questions section items in section
 	// order. It is always non-nil so `--output json` emits `[]`, not `null`, for
 	// a task with no such section.
@@ -94,18 +95,19 @@ func (o *showOperation) Execute(
 			}
 			return ""
 		}(),
-		Assignee:        task.Assignee(),
-		Priority:        int(task.Priority()),
-		Category:        task.PageType(),
-		Recurring:       task.Recurring(),
-		ClaudeSessionID: task.ClaudeSessionID(),
-		Goals:           task.Goals(),
-		Content:         string(task.Content),
-		FilePath:        task.FilePath,
-		Vault:           vaultName,
-		Flag:            task.Flag(),
-		FlagSetBy:       task.GetString("flag_set_by"),
-		FlagSetAt:       formatFlagSetAt(task.FrontmatterMap),
+		Assignee:          task.Assignee(),
+		Priority:          int(task.Priority()),
+		Category:          task.PageType(),
+		Recurring:         task.Recurring(),
+		ClaudeSessionID:   task.ClaudeSessionID(),
+		ClaudeSessionHost: task.ClaudeSessionHost().String(),
+		Goals:             task.Goals(),
+		Content:           string(task.Content),
+		FilePath:          task.FilePath,
+		Vault:             vaultName,
+		Flag:              task.Flag(),
+		FlagSetBy:         task.GetString("flag_set_by"),
+		FlagSetAt:         formatFlagSetAt(task.FrontmatterMap),
 	}
 
 	// Parse the section from the content already in hand. Going back through the

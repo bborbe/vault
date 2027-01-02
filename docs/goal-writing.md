@@ -219,6 +219,15 @@ The cascade runs one level down from the task as well: `vault-cli task complete`
 
 Where it surfaces: every list command's `--output json` carries `claude_session_id` verbatim when the page's frontmatter sets it, and omits the key when it does not. Because `goal list`, `topic list`, `task list`, `theme list`, `objective list`, and `vision list` share one list read model, the field appears on all six without a page-type condition. The value is read-only in the list model: it is never derived, normalized, or written back.
 
+### Session host (`claude_session_host`)
+
+`claude_session_host` names the machine that created the session in `claude_session_id`: the short host name of a laptop (`burn`) or `k8s/<cluster>` for a cluster job. A session's transcript exists only on that machine, so the field tells a reader on another machine why the session cannot be resumed there.
+
+- It is written in the same write as the id by `work-on` and by `set … claude_session_id`. The writer assumes the session was created on the machine it runs on; when stamping an id from another machine, set `claude_session_host` afterwards.
+- Changing or removing the id removes the host, whichever code path does it, so a recorded host never outlives its session. Writing the same id again changes nothing.
+- Absent means unknown. That is the normal state of a page written before the field existed and is never an error.
+- It never decides whether a session can be resumed. Only a transcript on the local machine does.
+
 **Recording a dependency.** One entry per invocation, appended to whatever list is already there:
 
 ```

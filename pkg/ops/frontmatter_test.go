@@ -359,6 +359,7 @@ var _ = Describe("FrontmatterSetOperation", func() {
 			"personal",
 			"25 Tasks",
 			mockOpenPullRequestLister,
+			"",
 		)
 		vaultPath = "/path/to/vault"
 		taskName = "my-task"
@@ -1732,6 +1733,7 @@ var _ = Describe("FrontmatterSetOperation flag provenance", func() {
 			"personal",
 			"25 Tasks",
 			&mocks.OpenPullRequestLister{},
+			"",
 		)
 		clearOp = ops.NewFrontmatterClearOperation(
 			mockTaskStorage,

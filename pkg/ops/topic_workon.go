@@ -38,6 +38,7 @@ func NewTopicWorkOnOperation(
 	uuidGenerator func() string,
 	starter ClaudeSessionStarter,
 	resumer ClaudeResumer,
+	sessionHost domain.SessionHost,
 ) TopicWorkOnOperation {
 	return &topicWorkOnOperation{
 		topicStorage:    topicStorage,
@@ -45,6 +46,7 @@ func NewTopicWorkOnOperation(
 		uuidGenerator:   uuidGenerator,
 		starter:         starter,
 		resumer:         resumer,
+		sessionHost:     sessionHost,
 	}
 }
 
@@ -54,6 +56,7 @@ type topicWorkOnOperation struct {
 	uuidGenerator   func() string
 	starter         ClaudeSessionStarter
 	resumer         ClaudeResumer
+	sessionHost     domain.SessionHost
 }
 
 // Execute marks a topic as in_progress, assigns it, and starts or resumes a Claude session.
@@ -214,6 +217,7 @@ func persistTopicSessionID(
 	sessionID string,
 	startedAt libtime.DateOrDateTime,
 	topicStorage storage.TopicStorage,
+	sessionHost domain.SessionHost,
 ) (string, error) {
 	refreshed, err := topicStorage.FindTopicByName(ctx, vaultPath, topicName)
 	if err != nil {
@@ -224,6 +228,7 @@ func persistTopicSessionID(
 		if err := refreshed.SetField(ctx, "claude_session_id", sessionID); err != nil {
 			return "", errors.Wrap(ctx, err, "save session id to topic")
 		}
+		refreshed.SetClaudeSessionHost(sessionHost)
 	case sessionID:
 		// The binding session already owns the page; nothing to record.
 	default:
@@ -281,6 +286,7 @@ func (o *topicWorkOnOperation) handleClaudeSession(
 			sessionID,
 			startedAt,
 			o.topicStorage,
+			o.sessionHost,
 		)
 		return sessionID, err
 	}
@@ -300,6 +306,7 @@ func (o *topicWorkOnOperation) handleClaudeSession(
 		sessionID,
 		startedAt,
 		o.topicStorage,
+		o.sessionHost,
 	)
 	return sessionID, err
 }

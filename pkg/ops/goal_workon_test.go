@@ -52,6 +52,7 @@ var _ = Describe("GoalWorkOnOperation", func() {
 			func() string { return pinnedSessionID },
 			mockStarter,
 			mockResumer,
+			"",
 		)
 		vaultPath = "/path/to/vault"
 		goalName = "my-goal"
@@ -231,6 +232,7 @@ var _ = Describe("GoalWorkOnOperation", func() {
 				func() string { return pinnedSessionID },
 				nil,
 				nil,
+				"",
 			)
 		})
 
@@ -399,6 +401,7 @@ var _ = Describe("GoalWorkOnOperation", func() {
 				func() string { return pinnedSessionID },
 				realStarter,
 				mockResumer,
+				"",
 			)
 		})
 
@@ -452,6 +455,7 @@ var _ = Describe("GoalWorkOnOperation", func() {
 				func() string { return pinnedSessionID },
 				realStarter,
 				mockResumer,
+				"",
 			)
 		})
 
@@ -534,6 +538,7 @@ body
 				func() string { return pinnedSessionID },
 				realStarter,
 				nil,
+				"",
 			)
 			vaultPath = realVaultPath
 			goalName = "Rollback Goal"
@@ -634,6 +639,7 @@ body
 					func() string { return pinnedSessionID },
 					realStarter,
 					nil,
+					"",
 				)
 				vaultPath = realVaultPath
 				goalName = "Rollback Goal"
@@ -729,6 +735,7 @@ body
 				func() string { return pinnedSessionID },
 				realStarter,
 				nil,
+				"",
 			)
 			vaultPath = realVaultPath
 			goalName = "Rollback Goal"
@@ -793,6 +800,7 @@ body
 				func() string { return pinnedSessionID },
 				realStarter,
 				mockResumer,
+				"",
 			)
 
 			// Hold the lock for pinnedSessionID so the work-on's own acquire refuses.

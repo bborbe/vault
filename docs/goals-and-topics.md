@@ -24,6 +24,7 @@ A goal is a deliverable that takes weeks to months and breaks down into at most 
 | `binding` | Optional hard deadline or constraint gating the completion verdict. |
 | `launcher` | Optional default launcher for this goal's tasks. |
 | `claude_session_id` | Optional session serving this goal. |
+| `claude_session_host` | Machine that created `claude_session_id`: a short host name or `k8s/<cluster>`. Absent means unknown. |
 | `phase` | Approval and planning phase, the same vocabulary as a task's. |
 
 ### Goal sections
@@ -54,6 +55,7 @@ A topic is a domain container that groups goals. Its page carries `page_type: to
 | `assignee` | Who holds the baton for the topic. |
 | `running` | Whether a session should be alive on this page. |
 | `claude_session_id` | Session serving this topic. |
+| `claude_session_host` | Machine that created `claude_session_id`: a short host name or `k8s/<cluster>`. Absent means unknown. |
 | `metrics_sessions` | List of `{session_id, started_at}` session records. |
 
 ### Topic sections

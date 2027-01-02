@@ -112,6 +112,7 @@ type EntitySetOperation interface {
 type goalSetOperation struct {
 	goalStorage     storage.GoalStorage
 	currentDateTime libtime.CurrentDateTime
+	sessionHost     domain.SessionHost
 }
 
 // Execute sets the value of a frontmatter field on the named goal.
@@ -200,6 +201,7 @@ func (o *goalSetOperation) Execute(
 		}
 		return errors.Wrap(ctx, err, fmt.Sprintf("set field %q", key))
 	}
+	stampSessionHost(&goal.FrontmatterMap, key, previous, o.sessionHost)
 	if err := o.goalStorage.WriteGoal(ctx, goal); err != nil {
 		return errors.Wrap(ctx, err, "write goal")
 	}
@@ -241,10 +243,12 @@ func displacesSessionOwner(key, previous, value string) bool {
 func NewGoalSetOperation(
 	goalStorage storage.GoalStorage,
 	currentDateTime libtime.CurrentDateTime,
+	sessionHost domain.SessionHost,
 ) EntitySetOperation {
 	return &goalSetOperation{
 		goalStorage:     goalStorage,
 		currentDateTime: currentDateTime,
+		sessionHost:     sessionHost,
 	}
 }
 
@@ -378,6 +382,7 @@ func NewVisionSetOperation(visionStorage storage.VisionStorage) EntitySetOperati
 type topicSetOperation struct {
 	topicStorage    storage.TopicStorage
 	currentDateTime libtime.CurrentDateTime
+	sessionHost     domain.SessionHost
 }
 
 // Execute sets the value of a frontmatter field on the named topic.
@@ -450,6 +455,7 @@ func (o *topicSetOperation) Execute(
 	if err := topic.SetField(ctx, key, value); err != nil {
 		return errors.Wrap(ctx, err, fmt.Sprintf("set field %q", key))
 	}
+	stampSessionHost(&topic.FrontmatterMap, key, previous, o.sessionHost)
 	if err := o.topicStorage.WriteTopic(ctx, topic); err != nil {
 		return errors.Wrap(ctx, err, "write topic")
 	}
@@ -460,10 +466,12 @@ func (o *topicSetOperation) Execute(
 func NewTopicSetOperation(
 	topicStorage storage.TopicStorage,
 	currentDateTime libtime.CurrentDateTime,
+	sessionHost domain.SessionHost,
 ) EntitySetOperation {
 	return &topicSetOperation{
 		topicStorage:    topicStorage,
 		currentDateTime: currentDateTime,
+		sessionHost:     sessionHost,
 	}
 }
 
