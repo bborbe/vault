@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.15.0
 
 - feat: record the machine that created a Claude session in the new frontmatter field `claude_session_host` on tasks, goals and topics, so a reader on another machine can see why the session cannot be resumed there. `work-on` and `set … claude_session_id` write it together with the id, changing or removing the id removes it on every path, and `list` and `show` JSON carry it. **Breaking for Go callers:** `NewFrontmatterSetOperation`, `NewGoalSetOperation`, `NewTopicSetOperation`, `NewWorkOnOperation`, `NewGoalWorkOnOperation` and `NewTopicWorkOnOperation` take a trailing `domain.SessionHost`; pass `domain.ParseSessionHost(hostname)`, or `""` for unknown. Task: 8f46f9fd-0394-4bc2-9bfd-46078640db6e
 
