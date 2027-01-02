@@ -63,19 +63,70 @@ var _ = Describe("Archive fallback batch rotation", func() {
 	})
 })
 
-type archiveBudgetTestRunner struct {
-	calls int
+// archiveGridBudgetTestRunner scripts the git calls the grid resolver makes:
+// one first-parent log with two intervals, a tree diff that reports the first
+// page in the newest interval, a range log that dates it, and cat-file
+// responses for the status blobs.
+type archiveGridBudgetTestRunner struct {
+	commits []string
+	pageSHA string
+	diffRan bool
 }
 
-func (r *archiveBudgetTestRunner) Run(
-	ctx context.Context,
+func (r *archiveGridBudgetTestRunner) Run(
+	_ context.Context,
 	_ string,
 	_ []string,
-	_ []byte,
-	_ ...string,
+	stdin []byte,
+	args ...string,
 ) ([]byte, []byte, error) {
-	r.calls++
+	if len(args) == 0 {
+		return nil, nil, nil
+	}
+	switch args[0] {
+	case "log":
+		if hasArchiveArg(args, "--first-parent") {
+			var out bytes.Buffer
+			for _, line := range r.commits {
+				fmt.Fprintf(&out, "%s\n", line)
+			}
+			return out.Bytes(), nil, nil
+		}
+		if hasArchiveArg(args, "--raw") {
+			content := fmt.Sprintf(
+				"commit:1760000000\x00:000000 100644 %s %s M\x0025 Tasks/page-00.md\x00",
+				strings.Repeat("0", 40),
+				r.pageSHA,
+			)
+			return []byte(content), nil, nil
+		}
+	case "diff":
+		if r.diffRan {
+			return nil, nil, nil
+		}
+		r.diffRan = true
+		return []byte("25 Tasks/page-00.md\x00"), nil, nil
+	case "cat-file":
+		blob := []byte("---\nstatus: completed\n---\nbody\n")
+		var out bytes.Buffer
+		for _, line := range strings.Split(strings.TrimSpace(string(stdin)), "\n") {
+			if line == "" {
+				continue
+			}
+			fmt.Fprintf(&out, "%s blob %d\n%s\n", line, len(blob), blob)
+		}
+		return out.Bytes(), nil, nil
+	}
 	return nil, nil, nil
+}
+
+func hasArchiveArg(args []string, want string) bool {
+	for _, arg := range args {
+		if arg == want {
+			return true
+		}
+	}
+	return false
 }
 
 type archiveStepClock struct {
@@ -97,30 +148,37 @@ var _ = Describe("Archive fallback lookup budget", func() {
 	It("Archive defers the chunks not started once the budget is spent", func() {
 		now := libtime.NewDateTime(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 		start := now.Time()
-		clock := &archiveStepClock{now: now, step: 15 * time.Minute}
-		runner := &archiveBudgetTestRunner{}
+		clock := &archiveStepClock{now: now, step: 30 * time.Minute}
+		commits := make([]string, 0, archiveGridIntervalSize+1)
+		for i := 0; i < archiveGridIntervalSize+1; i++ {
+			commits = append(commits, fmt.Sprintf("%040d 1760000000", i))
+		}
+		page00SHA := fmt.Sprintf("%040d", 1)
+		runner := &archiveGridBudgetTestRunner{
+			commits: commits,
+			pageSHA: page00SHA,
+		}
 		operation := &archiveCleanupOperation{
 			currentDateTime: clock,
 			git:             runner,
 		}
 		snapshot := &archiveSnapshot{
-			entries: map[string]archiveTreeEntry{},
+			head: "head",
+			entries: map[string]archiveTreeEntry{
+				"25 Tasks/page-00.md": {Type: "blob", SHA: page00SHA},
+				"25 Tasks/page-01.md": {Type: "blob", SHA: fmt.Sprintf("%040d", 2)},
+			},
+			fallbackFinishes: make(map[string]archiveFinishCacheEntry),
 		}
-		paths := make([]string, 0, 41)
-		for i := 0; i < 41; i++ {
-			pagePath := fmt.Sprintf("25 Tasks/page-%02d.md", i)
-			paths = append(paths, pagePath)
-			snapshot.entries[pagePath] = archiveTreeEntry{
-				Type: "blob", SHA: fmt.Sprintf("%040d", i),
-			}
-		}
-		_, deferred, err := operation.resolveFallbackFinishTimes(
-			context.Background(), "", snapshot, "25 Tasks", paths, start,
+		result, deferred, err := operation.resolveFallbackFinishTimesGrid(
+			context.Background(), "", snapshot, "25 Tasks",
+			[]string{"25 Tasks/page-00.md", "25 Tasks/page-01.md"}, start,
 			archiveFallbackLookupBudget,
 		)
 		Expect(err).To(BeNil())
-		Expect(runner.calls).To(Equal(2))
 		Expect(deferred).To(Equal(1))
+		Expect(result).To(HaveLen(1))
+		Expect(result).To(HaveKey("25 Tasks/page-00.md"))
 	})
 })
 

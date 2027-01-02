@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -127,9 +126,9 @@ func (o *archiveCleanupOperation) evaluateEligible(
 // resolveFallbackPages resolves the finish time of the fallback pages for this
 // run: protected pages are reported as kept, the remaining candidates are cut
 // to options.FallbackMaxPagesPerRun with the time-based rotation, and the
-// selected batch is resolved with the exact history walk within the lookup
-// budget. Pages not reached or not resolved are counted in the log and wait
-// for a later run.
+// selected batch is resolved with the first-parent grid resolver within the
+// lookup budget. Pages not reached or not resolved are counted in the log and
+// wait for a later run.
 func (o *archiveCleanupOperation) resolveFallbackPages(
 	ctx context.Context,
 	cloneDir string,
@@ -161,7 +160,7 @@ func (o *archiveCleanupOperation) resolveFallbackPages(
 	if len(batch) == 0 {
 		return finished, keptSkipped, nil
 	}
-	finishes, deferredByBudget, err := o.resolveFallbackFinishTimes(
+	finishes, deferredByBudget, err := o.resolveFallbackFinishTimesGrid(
 		ctx, cloneDir, snapshot, options.TasksDir, batch, now,
 		archiveFallbackLookupBudget,
 	)
@@ -184,6 +183,7 @@ func (o *archiveCleanupOperation) resolveFallbackPages(
 	}
 	unresolved := 0
 	touchedCount := 0
+	dated := 0
 	for _, pp := range fallbackPages {
 		if _, inBatch := batchSet[pp.item.path]; !inBatch {
 			continue
@@ -198,6 +198,7 @@ func (o *archiveCleanupOperation) resolveFallbackPages(
 			continue
 		}
 		finished = append(finished, archiveFinishedPage{item: pp.item, finish: finish})
+		dated++
 	}
 	if touchedCount > 0 {
 		slog.Info("archive fallback touched in window", "count", touchedCount)
@@ -205,6 +206,7 @@ func (o *archiveCleanupOperation) resolveFallbackPages(
 	if unresolved > 0 {
 		slog.Info("archive fallback finish unresolved", "count", unresolved)
 	}
+	slog.Info("archive fallback lookup", "lookup", "grid", "dated", dated)
 	return finished, keptSkipped, nil
 }
 
@@ -909,156 +911,6 @@ type archiveFinishCacheEntry struct {
 	finish  time.Time
 }
 
-// resolveFallbackFinishTimes resolves the exact finish time of the fallback
-// pages by walking the fetched history in chunks of at most
-// archiveHistoryPathspecLimit literal pathspecs and reading every needed blob
-// in one batch per chunk. A finish time resolved earlier in the same run is
-// reused while the page's blob SHA is unchanged, so a re-check after a rejected
-// push walks the history only for pages that changed. No new chunk is started
-// once budget has passed since lookupStarted; the pages of the chunks not
-// started are counted as deferred and the caller resolves them in a later run.
-func (o *archiveCleanupOperation) resolveFallbackFinishTimes(
-	ctx context.Context,
-	cloneDir string,
-	snapshot *archiveSnapshot,
-	tasksDir string,
-	fallbackPaths []string,
-	lookupStarted time.Time,
-	budget time.Duration,
-) (map[string]time.Time, int, error) {
-	result := make(map[string]time.Time, len(fallbackPaths))
-	if len(fallbackPaths) == 0 {
-		return result, 0, nil
-	}
-	unresolved := make([]string, 0, len(fallbackPaths))
-	for _, pagePath := range fallbackPaths {
-		blobSHA := snapshot.entries[pagePath].SHA
-		if cached, ok := snapshot.fallbackFinishes[pagePath]; ok &&
-			cached.blobSHA == blobSHA {
-			result[pagePath] = cached.finish
-			continue
-		}
-		unresolved = append(unresolved, pagePath)
-	}
-	if len(unresolved) == 0 {
-		return result, 0, nil
-	}
-	deferred := 0
-	for start := 0; start < len(unresolved); start += archiveHistoryPathspecLimit {
-		if budget > 0 && o.currentDateTime.Now().Time().Sub(lookupStarted) >= budget {
-			deferred = len(unresolved) - start
-			break
-		}
-		end := start + archiveHistoryPathspecLimit
-		if end > len(unresolved) {
-			end = len(unresolved)
-		}
-		chunk := unresolved[start:end]
-		if chunkErr := o.resolveFallbackChunk(
-			ctx, cloneDir, snapshot, tasksDir, chunk, result,
-		); chunkErr != nil {
-			return nil, 0, chunkErr
-		}
-	}
-	return result, deferred, nil
-}
-
-// resolveFallbackChunk walks the fetched history for one chunk of at most
-// archiveHistoryPathspecLimit literal pathspecs and stores each resolved
-// finish time in result and in the snapshot cache.
-func (o *archiveCleanupOperation) resolveFallbackChunk(
-	ctx context.Context,
-	cloneDir string,
-	snapshot *archiveSnapshot,
-	tasksDir string,
-	chunk []string,
-	result map[string]time.Time,
-) error {
-	pathSet := make(map[string]struct{}, len(chunk))
-	for _, p := range chunk {
-		pathSet[p] = struct{}{}
-	}
-	history, err := o.readArchiveHistory(ctx, cloneDir, snapshot.head, tasksDir, pathSet)
-	if err != nil {
-		return err
-	}
-	shas := collectArchiveHistorySHAs(history, chunk)
-	var blobs map[string][]byte
-	if len(shas) > 0 {
-		blobs, err = o.readBlobs(ctx, cloneDir, shas)
-		if err != nil {
-			return err
-		}
-	}
-	for _, pagePath := range chunk {
-		if finish, ok := archiveFinishFromHistory(ctx, history[pagePath], blobs); ok {
-			result[pagePath] = finish
-			snapshot.fallbackFinishes[pagePath] = archiveFinishCacheEntry{
-				blobSHA: snapshot.entries[pagePath].SHA,
-				finish:  finish,
-			}
-		}
-	}
-	return nil
-}
-
-// archiveHistoryPathspecLimit is the largest number of paths the history walk
-// is given as individual pathspecs. Up to it the walk reads only those paths;
-// above it the walk reads the tasks directory instead, because a per-path
-// pathspec list of thousands makes git log slower than the directory walk
-// (measured on the 40k-page vault: 37k paths ran past 15 minutes, the
-// directory walk takes 2-3 minutes).
-const archiveHistoryPathspecLimit = 20
-
-// archiveHistoryPathspec returns the git pathspec for one history walk: one
-// literal pathspec per requested path when there are at most
-// archiveHistoryPathspecLimit of them, so a page name with glob metacharacters
-// such as "[" is matched as written and never as a pattern; otherwise the
-// literal tasks directory.
-func archiveHistoryPathspec(tasksDir string, pathSet map[string]struct{}) []string {
-	if len(pathSet) <= archiveHistoryPathspecLimit {
-		paths := make([]string, 0, len(pathSet))
-		for pagePath := range pathSet {
-			paths = append(paths, ":(literal)"+pagePath)
-		}
-		sort.Strings(paths)
-		return paths
-	}
-	dir := strings.TrimSuffix(filepath.ToSlash(tasksDir), "/")
-	if dir == "" {
-		dir = "."
-	}
-	return []string{":(literal)" + dir}
-}
-
-// readArchiveHistory runs the single history walk over the fetched head and
-// groups the raw changes for the requested paths, newest first. A small set of
-// paths is passed as literal pathspecs, so the walk reads history only for the
-// pages the caller is resolving; a large set falls back to the literal tasks
-// directory pathspec.
-func (o *archiveCleanupOperation) readArchiveHistory(
-	ctx context.Context,
-	cloneDir string,
-	head string,
-	tasksDir string,
-	pathSet map[string]struct{},
-) (map[string][]archiveHistoryEntry, error) {
-	args := make([]string, 0, 8)
-	args = append(args, "log", "--format=commit:%ct", "--raw", "--no-renames", "-z", head, "--")
-	args = append(args, archiveHistoryPathspec(tasksDir, pathSet)...)
-	stdout, stderr, err := o.git.Run(ctx, cloneDir, nil, nil, args...)
-	if err != nil {
-		return nil, errors.Wrapf(
-			ctx,
-			err,
-			"git log --raw %s: %s",
-			head,
-			strings.TrimSpace(string(stderr)),
-		)
-	}
-	return parseArchiveHistory(ctx, stdout, pathSet)
-}
-
 // parseArchiveHistory parses `git log --format=commit:%ct --raw --no-renames -z`
 // output and keeps only entries for paths in pathSet. With -z every record is
 // NUL-terminated and paths are emitted verbatim (never quoted by core.quotePath),
@@ -1182,16 +1034,8 @@ func archiveFinishFromHistory(
 		}
 		return archiveBlobStatus(ctx, content)
 	}
-	for _, entry := range entries {
-		if archiveIsZeroSHA(entry.newSHA) {
-			continue
-		}
-		if !archiveStatusTerminal(statusOf(entry.newSHA)) {
-			continue
-		}
-		if archiveIsZeroSHA(entry.oldSHA) || !archiveStatusTerminal(statusOf(entry.oldSHA)) {
-			return entry.commitTime, true
-		}
+	if finish, ok := archiveFinishTransition(entries, statusOf); ok {
+		return finish, true
 	}
 	return entries[0].commitTime, true
 }
