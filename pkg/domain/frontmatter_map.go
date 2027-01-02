@@ -190,14 +190,15 @@ func BlockedByIsScalar(raw any) bool {
 	}
 }
 
-// Set stores value under key. A nil value is equivalent to Delete.
+// Set stores value under key. A nil value is equivalent to Delete, and so is an
+// empty claude_session_host: an unknown host is an absent key, never a blank one.
 //
 // Changing claude_session_id drops claude_session_host: the host describes the
 // session the id names, so it must not outlive that id. The rule lives here, below
 // every typed setter, so no writer can leave a stale host behind. A writer that
 // knows the new host records it afterwards with SetClaudeSessionHost.
 func (f *FrontmatterMap) Set(key string, value any) {
-	if value == nil {
+	if value == nil || (key == claudeSessionHostKey && value == "") {
 		f.Delete(key)
 		return
 	}

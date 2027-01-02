@@ -73,6 +73,19 @@ var _ = Describe("SessionHost", func() {
 			Expect(fm.ClaudeSessionHost()).To(Equal(domain.SessionHost("burn")))
 		})
 
+		It("removes the key when a generic write blanks the host", func() {
+			fm.Set("claude_session_host", "")
+			Expect(fm.Keys()).To(ConsistOf("claude_session_id", "status"))
+		})
+
+		It("accepts writes on the zero value", func() {
+			var zero domain.FrontmatterMap
+			zero.Set("claude_session_id", nil)
+			Expect(zero.Keys()).To(BeEmpty())
+			zero.Set("claude_session_id", "session-a")
+			Expect(zero.GetString("claude_session_id")).To(Equal("session-a"))
+		})
+
 		It("removes the key when the host is set to empty", func() {
 			fm.SetClaudeSessionHost("")
 			Expect(fm.Keys()).To(ConsistOf("claude_session_id", "status"))

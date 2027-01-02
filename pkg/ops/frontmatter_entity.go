@@ -938,7 +938,7 @@ func NewVisionListRemoveOperation(visionStorage storage.VisionStorage) EntityLis
 // knownTopicScalarFields are topic fields that hold a scalar (not a list).
 var knownTopicScalarFields = map[string]bool{
 	"status": true, "page_type": true, "phase": true,
-	"assignee": true, "defer_date": true, "claude_session_id": true,
+	"assignee": true, "defer_date": true, "claude_session_id": true, "claude_session_host": true,
 	"flag": true, "running": true,
 }
 
@@ -1020,7 +1020,7 @@ type taskListOperation struct {
 var knownTaskScalarFields = map[string]bool{
 	"status": true, "page_type": true, "priority": true, "assignee": true,
 	"defer_date": true, "planned_date": true, "due_date": true,
-	"phase": true, "claude_session_id": true, "recurring": true,
+	"phase": true, "claude_session_id": true, "claude_session_host": true, "recurring": true,
 	"last_completed": true, "last_completed_date": true, "completed_date": true,
 	"created_date": true, "task_identifier": true, "flag": true, "running": true,
 }

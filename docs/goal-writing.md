@@ -146,6 +146,7 @@ binding: <free text>                             # optional — the hard deadlin
                                                  # the status anchor line ("binding: <value>")
 launcher: cc-private-claude                      # optional — default launcher for this goal's tasks
 claude_session_id: <session id>                  # optional — written by claude-supervisor; surfaced by list
+claude_session_host: <host>                      # optional — machine that created the session; written with the id
 ---
 ```
 
@@ -223,7 +224,7 @@ Where it surfaces: every list command's `--output json` carries `claude_session_
 
 `claude_session_host` names the machine that created the session in `claude_session_id`: the short host name of a laptop (`burn`) or `k8s/<cluster>` for a cluster job. A session's transcript exists only on that machine, so the field tells a reader on another machine why the session cannot be resumed there.
 
-- It is written in the same write as the id by `work-on` and by `set … claude_session_id`. The writer assumes the session was created on the machine it runs on; when stamping an id from another machine, set `claude_session_host` afterwards.
+- It is written in the same write as the id by `work-on` and by `set … claude_session_id`. The writer assumes the session was created on the machine it runs on; when stamping an id from another machine, set `claude_session_host` afterwards. Replacing a display name with a uuid records no host, because the session behind the name may have been created elsewhere.
 - Changing or removing the id removes the host, whichever code path does it, so a recorded host never outlives its session. Writing the same id again changes nothing.
 - Absent means unknown. That is the normal state of a page written before the field existed and is never an error.
 - It never decides whether a session can be resumed. Only a transcript on the local machine does.

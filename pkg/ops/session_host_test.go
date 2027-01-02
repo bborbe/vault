@@ -133,6 +133,16 @@ var _ = Describe("claude_session_host on disk", func() {
 				Expect(readPage(path)).To(ContainSubstring("claude_session_host: k8s/nukeprod\n"))
 			})
 
+			It("records no host when a display name becomes a uuid", func() {
+				path := writePage(dir,
+					"claude_session_id: laptop session\nclaude_session_host: burn\n")
+				Expect(set(dir, "k8s/nukeprod", sessionB)).To(Succeed())
+				Expect(readPage(path)).To(And(
+					ContainSubstring("claude_session_id: "+sessionB+"\n"),
+					Not(ContainSubstring("claude_session_host")),
+				))
+			})
+
 			It("claims no host for an existing id that has none", func() {
 				path := writePage(dir, "claude_session_id: "+sessionA+"\n")
 				Expect(set(dir, host, sessionA)).To(Succeed())
@@ -213,6 +223,26 @@ var _ = Describe("claude_session_host on disk", func() {
 				))
 			},
 			Entry("task", "25 Tasks"),
+			Entry("goal", "24 Goals"),
+			Entry("topic", "23 Topics"),
+		)
+
+		DescribeTable("keeps the host of a session that claims the page during the turn",
+			func(dir string) {
+				path := writePage(dir, "phase: planning\n")
+				starter.StartSessionStub = func(
+					context.Context, string, string, string, string, bool,
+				) error {
+					writePage(dir, "phase: planning\nclaude_session_id: "+sessionA+
+						"\nclaude_session_host: k8s/nukeprod\n")
+					return nil
+				}
+				Expect(workOn(dir)).To(Succeed())
+				Expect(readPage(path)).To(And(
+					ContainSubstring("claude_session_id: "+sessionA+"\n"),
+					ContainSubstring("claude_session_host: k8s/nukeprod\n"),
+				))
+			},
 			Entry("goal", "24 Goals"),
 			Entry("topic", "23 Topics"),
 		)
