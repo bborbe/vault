@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.14.0
 
 - feat: archive cleanup resolves undated finished pages with a first-parent grid finish-date lookup in a bounded number of git calls — the first-parent history is split into fixed commit intervals, each interval gets one tree diff and only intervals that changed a batch page run a range log; the finish date is the status-setting commit, and an edit after the finish does not move it. The fallback finish-date lookup keeps the hard rule that a page any commit touched inside `after_days` days is never moved, reports unresolved pages as waiting for a later run, and logs the lookup path and dated count (`archive fallback lookup lookup=grid dated=<n>`) once per resolved batch. Task: 59413c81-652b-56a5-9417-656e11317dee
 
